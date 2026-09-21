@@ -10,6 +10,7 @@ import { FinanceModule } from './finance/finance.module';
 import { CanteenModule } from './canteen/canteen.module';
 import { AcademicModule } from './academic/academic.module';
 import { ContentModule } from './content/content.module';
+import { CommunicationModule } from './communication/communication.module';
 import appConfig from './config/app.config';
 import jwtConfig from './config/jwt.config';
 import redisConfig from './config/redis.config';
@@ -60,6 +61,7 @@ import mongodbConfig from './config/mongodb.config';
     CanteenModule,
     AcademicModule,
     ContentModule,
+    CommunicationModule,
   ],
 })
 export class AppModule {}

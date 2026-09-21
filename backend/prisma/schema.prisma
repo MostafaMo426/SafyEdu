@@ -244,6 +244,7 @@ model Tenant {
   storeItems       StoreItem[]
   announcements    Announcement[]
   ticketQueues     TicketQueue[]
+  tickets          Ticket[]
   subscriptionTier TenantSubscription?
   videos           Video[]
   libraryDocuments LibraryDocument[]
@@ -301,6 +302,8 @@ model Department {
   userRoles      UserRole[]     // Teachers/HODs assigned to this dept
   subjects       Subject[]
   timetableSlots TimetableSlot[]
+  ticketQueues   TicketQueue[]
+  announcements  Announcement[]  @relation("DepartmentAnnouncements")
 
   @@unique([tenantId, type]) // One track per type per school
   @@index([tenantId])
@@ -612,6 +615,7 @@ model StudentProfile {
   enrollments         Enrollment[]
   parentLinks         ParentStudentLink[]
   canteenPurchases    CanteenTransaction[]
+  tickets             Ticket[]
 
   @@index([tenantId])
   @@index([studentCode])
@@ -984,6 +988,7 @@ model BusRoute {
   stops        BusStop[]
   assignments  BusRouteAssignment[]
   boardingLogs BoardingLog[]
+  announcements Announcement[] @relation("BusRouteAnnouncements")
 
   @@index([tenantId])
   @@map("bus_routes")
@@ -1212,52 +1217,63 @@ model StoreOrderLine {
 
 /// Categorized support queue (replaces WhatsApp for school comms).
 model TicketQueue {
-  id       String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId String  @db.Uuid
-  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String      @db.Uuid
+  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  departmentId String?     @db.Uuid
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   /// "TRANSPORT" | "ACADEMIC" | "TUITION" | "CLINIC" | "GENERAL"
-  category String
-  nameAr   String
-  nameEn   String
+  category     String
+  nameAr       String
+  nameEn       String
 
   tickets Ticket[]
 
+  @@index([tenantId, category])
+  @@index([departmentId])
   @@map("ticket_queues")
 }
 
 model Ticket {
-  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  queueId      String      @db.Uuid
-  queue        TicketQueue @relation(fields: [queueId], references: [id])
-  raisedById   String      @db.Uuid
-  raisedBy     User        @relation("TicketRaiser", fields: [raisedById], references: [id])
-  assignedToId String?     @db.Uuid
-  assignedTo   User?       @relation("TicketAssignee", fields: [assignedToId], references: [id])
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String          @db.Uuid
+  tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  queueId      String          @db.Uuid
+  queue        TicketQueue     @relation(fields: [queueId], references: [id])
+  raisedById   String          @db.Uuid
+  raisedBy     User            @relation("TicketRaiser", fields: [raisedById], references: [id])
+  assignedToId String?         @db.Uuid
+  assignedTo   User?           @relation("TicketAssignee", fields: [assignedToId], references: [id])
+  studentId    String?         @db.Uuid
+  student      StudentProfile? @relation(fields: [studentId], references: [id], onDelete: SetNull)
   title        String
   body         String
-  /// "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED"
-  status       String      @default("OPEN")
-  priority     String      @default("NORMAL") // LOW | NORMAL | HIGH | URGENT
+  /// "OPEN" | "IN_PROGRESS" | "WAITING_ON_PARENT" | "RESOLVED" | "CLOSED"
+  status       String          @default("OPEN")
+  priority     String          @default("NORMAL") // LOW | NORMAL | HIGH | URGENT
   resolvedAt   DateTime?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
 
   messages Message[]
 
+  @@index([tenantId, status])
   @@index([queueId, status])
+  @@index([raisedById])
+  @@index([studentId])
   @@map("tickets")
 }
 
 model Message {
-  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  ticketId      String   @db.Uuid
-  ticket        Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  senderId      String   @db.Uuid
-  sender        User     @relation("MessageSender", fields: [senderId], references: [id])
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ticketId      String    @db.Uuid
+  ticket        Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  senderId      String    @db.Uuid
+  sender        User      @relation("MessageSender", fields: [senderId], references: [id])
   body          String
   attachmentUrl String?
   seenAt        DateTime?
-  createdAt     DateTime @default(now())
+  createdAt     DateTime  @default(now())
 
   @@index([ticketId, createdAt])
   @@map("messages")
@@ -1279,12 +1295,20 @@ model Announcement {
   bodyEn        String?
   /// Target audience filter — empty array = broadcast to all
   targetRoles   SystemRole[]
+  /// "school_wide" | "department_specific" | "bus_route_specific"
+  targetType    String       @default("school_wide")
+  departmentId  String?      @db.Uuid
+  department    Department?  @relation("DepartmentAnnouncements", fields: [departmentId], references: [id], onDelete: SetNull)
+  busRouteId    String?      @db.Uuid
+  busRoute      BusRoute?    @relation("BusRouteAnnouncements", fields: [busRouteId], references: [id], onDelete: SetNull)
   attachmentUrl String?
   publishedAt   DateTime?
   expiresAt     DateTime?
   createdAt     DateTime     @default(now())
 
   @@index([tenantId, publishedAt])
+  @@index([departmentId])
+  @@index([busRouteId])
   @@map("announcements")
 }
 
