@@ -17,6 +17,17 @@ async function bootstrap() {
     new FastifyAdapter({ logger: true }),
   );
 
+  // ── Fastify Multipart (file uploads) ─────────────────────────────
+  // Must be registered BEFORE any routes are processed.
+  // Used by DeliveryController for video and PDF uploads.
+  await app.register(require('@fastify/multipart'), {
+    limits: {
+      fileSize: 500 * 1024 * 1024, // 500 MB max upload size
+      files: 1,                     // One file per request
+    },
+    attachFieldsToBody: false,      // Keep streams for manual processing
+  });
+
   const config = app.get(ConfigService);
 
   // ── Global Validation ────────────────────────────────────────────

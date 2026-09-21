@@ -24,5 +24,11 @@
       "@config/*": ["src/config/*"],
       "@prisma/*": ["src/prisma/*"]
     }
-  }
+  },
+  "exclude": [
+    "node_modules",
+    "dist",
+    "uploads",     // HLS .ts segments are binary MPEG-TS, not TypeScript source
+    "test"         // Integration test scripts compiled separately
+  ]
 }

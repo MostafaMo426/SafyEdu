@@ -193,6 +193,12 @@ enum PermissionAction {
   MANAGE // Full CRUD + config
 }
 
+enum VideoStatus {
+  PROCESSING   // FFmpeg job is running
+  READY        // HLS playlist is ready to stream
+  FAILED       // Transcoding error
+}
+
 // ──────────────────────────────────────────────────────────
 //  TENANT (School)
 // ──────────────────────────────────────────────────────────
@@ -239,6 +245,8 @@ model Tenant {
   announcements    Announcement[]
   ticketQueues     TicketQueue[]
   subscriptionTier TenantSubscription?
+  videos           Video[]
+  libraryDocuments LibraryDocument[]
 
   @@index([slug])
   @@index([moeCode])
@@ -492,6 +500,10 @@ model User {
   // Announcements
   announcements Announcement[]
 
+  // Content Hub
+  uploadedVideos    Video[]           @relation("UploadedVideos")
+  uploadedDocuments LibraryDocument[] @relation("UploadedDocuments")
+
   @@index([tenantId])
   @@index([email])
   @@index([nationalId])
@@ -722,6 +734,8 @@ model Subject {
   timetableSlots TimetableSlot[]
   assessments    Assessment[]
   grades         Grade[]
+  videos         Video[]
+  libraryDocuments LibraryDocument[]
 
   @@unique([tenantId, departmentId, code])
   @@index([departmentId])
@@ -1272,4 +1286,63 @@ model Announcement {
 
   @@index([tenantId, publishedAt])
   @@map("announcements")
+}
+
+// ──────────────────────────────────────────────────────────
+//  CONTENT HUB — ENCRYPTED VOD & DIGITAL LIBRARY  (Phase 5)
+// ──────────────────────────────────────────────────────────
+
+/// An encrypted video lecture ingested via FFmpeg HLS+AES-128 pipeline.
+/// The AES-128 encryption key and IV are stored here and served
+/// exclusively through the /content/hls-key/:videoId endpoint
+/// which validates student enrollment before returning the key.
+model Video {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId        String      @db.Uuid
+  tenant          Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subjectId       String?     @db.Uuid
+  subject         Subject?    @relation(fields: [subjectId], references: [id])
+  uploadedById    String      @db.Uuid
+  uploadedBy      User        @relation("UploadedVideos", fields: [uploadedById], references: [id])
+  title           String
+  description     String?
+  /// Relative path to the master .m3u8 playlist file on disk
+  hlsPath         String
+  /// AES-128 encryption key (16 bytes) — NEVER returned to API consumers directly
+  aesKey          Bytes
+  /// AES-128 IV (16 bytes)
+  aesIv           Bytes
+  status          VideoStatus @default(PROCESSING)
+  durationSeconds Int?
+  fileSizeBytes   BigInt?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([tenantId, subjectId])
+  @@index([tenantId, status])
+  @@map("videos")
+}
+
+/// A PDF document in the encrypted digital library.
+/// PDFs are never served raw — a per-student watermark is stamped
+/// on every page before the bytes are streamed to the client.
+model LibraryDocument {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String   @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subjectId     String?  @db.Uuid
+  subject       Subject? @relation(fields: [subjectId], references: [id])
+  uploadedById  String   @db.Uuid
+  uploadedBy    User     @relation("UploadedDocuments", fields: [uploadedById], references: [id])
+  title         String
+  description   String?
+  /// Relative path to the original PDF file on disk
+  filePath      String
+  mimeType      String   @default("application/pdf")
+  sizeBytes     BigInt?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([tenantId, subjectId])
+  @@map("library_documents")
 }
