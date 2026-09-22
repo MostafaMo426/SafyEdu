@@ -12,8 +12,11 @@ import {
   LogOut,
   ShieldCheck,
   ChevronLeft,
+  ShieldAlert,
+  Building2,
 } from 'lucide-react';
 import { clearStoredAuthTokens } from '@/lib/api-client';
+import { useAppStore } from '@/stores/use-app-store';
 
 interface NavItem {
   name: string;
@@ -21,6 +24,8 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
+  superAdminOnly?: boolean;
+  sectionLabel?: string;
 }
 
 const navItems: NavItem[] = [
@@ -56,14 +61,87 @@ const navItems: NavItem[] = [
     icon: LifeBuoy,
     badge: '٤ جديدة',
   },
+  // Super Admin-only section
+  {
+    name: 'إدارة الفروع المدرسية',
+    nameEn: 'Tenant Manager',
+    href: '/super-admin',
+    icon: Building2,
+    badge: 'SUPER',
+    superAdminOnly: true,
+  },
 ];
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const { activeTenantName } = useAppStore();
 
   const handleLogout = () => {
     clearStoredAuthTokens();
     window.location.href = '/login';
+  };
+
+  const regularItems = navItems.filter((i) => !i.superAdminOnly);
+  const superItems = navItems.filter((i) => i.superAdminOnly);
+
+  const renderNavLink = (item: NavItem) => {
+    const isActive =
+      item.href === '/'
+        ? pathname === '/'
+        : pathname.startsWith(item.href);
+
+    const Icon = item.icon;
+    const isSuperBadge = item.badge === 'SUPER';
+
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        className={`group flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 ${
+          isActive
+            ? item.superAdminOnly
+              ? 'bg-purple-700 text-white shadow-md shadow-purple-950/50'
+              : 'bg-brand-emerald-600 text-white shadow-md shadow-brand-emerald-950/50'
+            : 'text-brand-slate-300 hover:bg-brand-slate-800/70 hover:text-white'
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <Icon
+            className={`w-5 h-5 transition-transform duration-150 group-hover:scale-110 ${
+              isActive
+                ? 'text-white'
+                : item.superAdminOnly
+                ? 'text-purple-400 group-hover:text-purple-300'
+                : 'text-brand-slate-400 group-hover:text-brand-emerald-400'
+            }`}
+          />
+          <span>{item.name}</span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {item.badge && (
+            <span
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                isActive
+                  ? 'bg-white/20 text-white'
+                  : isSuperBadge
+                  ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                  : item.badge === 'مباشر'
+                  ? 'bg-brand-emerald-500/20 text-brand-emerald-400 border border-brand-emerald-500/30'
+                  : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+              }`}
+            >
+              {item.badge}
+            </span>
+          )}
+          <ChevronLeft
+            className={`w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity ${
+              isActive ? 'opacity-100 text-white' : 'text-brand-slate-500'
+            }`}
+          />
+        </div>
+      </Link>
+    );
   };
 
   return (
@@ -85,11 +163,13 @@ export default function Sidebar() {
           </div>
         </div>
 
-        {/* Tenant Selector Pill */}
+        {/* Active Tenant Pill */}
         <div className="mt-4 p-2.5 rounded-lg bg-brand-slate-800/80 border border-brand-slate-700/60 flex items-center justify-between">
           <div className="truncate">
             <p className="text-[11px] text-brand-slate-400 font-medium">الفرع الأكاديمي النشط</p>
-            <p className="text-xs font-bold text-white truncate">مدرسة صفي الدولية للغات (التجمع)</p>
+            <p className="text-xs font-bold text-white truncate">
+              {activeTenantName ?? 'مدرسة صفي الدولية للغات (التجمع)'}
+            </p>
           </div>
           <div className="w-2 h-2 rounded-full bg-brand-emerald-500 shrink-0 ms-2 animate-pulse" />
         </div>
@@ -97,60 +177,24 @@ export default function Sidebar() {
 
       {/* Navigation Links */}
       <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto">
+        {/* Main Section */}
         <div className="px-3 pb-2 text-[11px] font-semibold tracking-wider text-brand-slate-400 uppercase">
           أقسام النظام الأساسية
         </div>
+        {regularItems.map(renderNavLink)}
 
-        {navItems.map((item) => {
-          const isActive =
-            item.href === '/'
-              ? pathname === '/'
-              : pathname.startsWith(item.href);
-
-          const Icon = item.icon;
-
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`group flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 ${
-                isActive
-                  ? 'bg-brand-emerald-600 text-white shadow-md shadow-brand-emerald-950/50'
-                  : 'text-brand-slate-300 hover:bg-brand-slate-800/70 hover:text-white'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <Icon
-                  className={`w-5 h-5 transition-transform duration-150 group-hover:scale-110 ${
-                    isActive ? 'text-white' : 'text-brand-slate-400 group-hover:text-brand-emerald-400'
-                  }`}
-                />
-                <span>{item.name}</span>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                {item.badge && (
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      isActive
-                        ? 'bg-white/20 text-white'
-                        : item.badge === 'مباشر'
-                        ? 'bg-brand-emerald-500/20 text-brand-emerald-400 border border-brand-emerald-500/30'
-                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-                <ChevronLeft
-                  className={`w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity ${
-                    isActive ? 'opacity-100 text-white' : 'text-brand-slate-500'
-                  }`}
-                />
-              </div>
-            </Link>
-          );
-        })}
+        {/* Super Admin Divider */}
+        <div className="pt-4 pb-1">
+          <div className="flex items-center gap-2 px-3">
+            <div className="flex-1 h-px bg-brand-slate-700/60" />
+            <div className="flex items-center gap-1.5">
+              <ShieldAlert className="w-3 h-3 text-purple-400" />
+              <span className="text-[11px] font-bold text-purple-400 uppercase tracking-wider">Super Admin</span>
+            </div>
+            <div className="flex-1 h-px bg-brand-slate-700/60" />
+          </div>
+        </div>
+        {superItems.map(renderNavLink)}
       </nav>
 
       {/* User Session Footer */}
@@ -161,9 +205,7 @@ export default function Sidebar() {
               <ShieldCheck className="w-4 h-4 text-brand-emerald-400" />
             </div>
             <div className="truncate">
-              <div className="flex items-center gap-1.5">
-                <p className="text-xs font-bold text-white truncate">أ. طارق عبد الرحمن</p>
-              </div>
+              <p className="text-xs font-bold text-white truncate">أ. طارق عبد الرحمن</p>
               <p className="text-[10px] text-brand-slate-400 font-numeric truncate">
                 مدير العمليات واللوجستيات
               </p>
