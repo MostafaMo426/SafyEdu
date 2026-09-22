@@ -224,6 +224,40 @@ class NfcService {
     return null;
   }
 
+  /// Start a single tag read session (used for Canteen POS checkout)
+  Future<void> scanSingleTag({
+    required Function(String nfcUid) onTagScanned,
+    required Function(String errorMessage) onError,
+  }) async {
+    final available = await isNfcAvailable();
+    if (!available) {
+      onError('خاصية NFC غير متوفرة أو معطلة في هذا الجهاز');
+      return;
+    }
+
+    try {
+      _isSessionActive = true;
+      await _nfcManager.startSession(
+        pollingOptions: {
+          NfcPollingOption.iso14443,
+          NfcPollingOption.iso15693,
+        },
+        onDiscovered: (NfcTag tag) async {
+          final uid = extractTagUid(tag);
+          if (uid != null && uid.isNotEmpty) {
+            await stopScanner();
+            onTagScanned(uid);
+          } else {
+            onError('تعذر قراءة معرف البطاقة، يرجى المحاولة مجدداً');
+          }
+        },
+      );
+    } catch (e) {
+      _isSessionActive = false;
+      onError('حدث خطأ أثناء قراءة الشريحة: ${e.toString()}');
+    }
+  }
+
   static String _bytesToHex(Uint8List bytes) {
     return bytes
         .map((b) => b.toRadixString(16).padLeft(2, '0').toUpperCase())

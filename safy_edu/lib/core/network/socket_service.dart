@@ -18,6 +18,10 @@ class SocketService {
   Stream<Map<String, dynamic>> get locationUpdates =>
       _locationUpdateController.stream;
 
+  /// Alias for locationUpdates aligning with CTO directive naming
+  Stream<Map<String, dynamic>> get telemetryStream =>
+      _locationUpdateController.stream;
+
   final _notificationController =
       StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get notifications =>
@@ -27,6 +31,11 @@ class SocketService {
     required this.authRepository,
     this.gatewayUrl = defaultGatewayUrl,
   });
+
+  /// Inject local telemetry update (useful for demo/simulation or testing)
+  void emitLocalTelemetry(Map<String, dynamic> payload) {
+    _locationUpdateController.add(payload);
+  }
 
   /// Connect to the WebSocket gateway with JWT authentication
   Future<void> connect() async {
@@ -55,6 +64,12 @@ class SocketService {
 
     // Listen for live bus location updates from driver
     _socket?.on('location_update', (data) {
+      if (data is Map<String, dynamic>) {
+        _locationUpdateController.add(data);
+      }
+    });
+
+    _socket?.on('telemetry_update', (data) {
       if (data is Map<String, dynamic>) {
         _locationUpdateController.add(data);
       }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_theme.dart';
 import '../bloc/sibling_selector_bloc.dart';
@@ -135,19 +136,35 @@ class _DashboardView extends StatelessWidget {
       actions: [
         IconButton(
           icon: const Icon(
-            Icons.notifications_outlined,
-            color: AppTheme.primaryDark,
-            size: 24,
+            Icons.map_outlined,
+            color: AppTheme.accentGreen,
+            size: 22,
           ),
           constraints: AppTheme.touchTargetConstraints,
-          tooltip: 'التنبيهات',
-          onPressed: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('لا توجد تنبيهات جديدة')),
-            );
-          },
+          tooltip: 'تتبع الحافلة المباشر',
+          onPressed: () => context.push('/tracking'),
         ),
-        const SizedBox(width: 8),
+        IconButton(
+          icon: const Icon(
+            Icons.point_of_sale_rounded,
+            color: AppTheme.primaryDark,
+            size: 22,
+          ),
+          constraints: AppTheme.touchTargetConstraints,
+          tooltip: 'نقطة بيع الكانتين (POS)',
+          onPressed: () => context.push('/canteen-pos'),
+        ),
+        IconButton(
+          icon: const Icon(
+            Icons.nfc_rounded,
+            color: AppTheme.textSecondary,
+            size: 22,
+          ),
+          constraints: AppTheme.touchTargetConstraints,
+          tooltip: 'ماسح مشرفة الحافلة',
+          onPressed: () => context.push('/matron/scan'),
+        ),
+        const SizedBox(width: 4),
       ],
     );
   }
@@ -604,12 +621,9 @@ class _QuickActionMetrics extends StatelessWidget {
                   height: 38,
                   child: OutlinedButton(
                     onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'جاري فتح خريطة التتبع للحافلة ${child.busRouteName ?? ""}',
-                          ),
-                        ),
+                      final routeTitle = child.busRouteName ?? 'حافلة رقم ٤ — التجمع الخامس';
+                      context.push(
+                        '/tracking?busId=bus-004-cairo&routeName=${Uri.encodeComponent(routeTitle)}',
                       );
                     },
                     style: OutlinedButton.styleFrom(

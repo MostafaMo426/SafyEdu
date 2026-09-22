@@ -359,11 +359,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               children: [
                                 Expanded(
                                   child: OutlinedButton(
-                                    onPressed: () {
-                                      context.go('/');
-                                    },
+                                    onPressed: () => context.go('/'),
                                     style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(48, 42),
+                                      minimumSize: const Size(48, 40),
                                       side: const BorderSide(color: AppTheme.border),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(8),
@@ -381,11 +379,53 @@ class _LoginScreenState extends State<LoginScreen> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: OutlinedButton(
-                                    onPressed: () {
-                                      context.go('/matron/scan');
-                                    },
+                                    onPressed: () => context.push('/tracking'),
                                     style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(48, 42),
+                                      minimumSize: const Size(48, 40),
+                                      side: const BorderSide(color: AppTheme.border),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'تتبع الحافلة',
+                                      style: GoogleFonts.cairo(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () => context.push('/canteen-pos'),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(48, 40),
+                                      side: const BorderSide(color: AppTheme.border),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'كاشير الكانتين (POS)',
+                                      style: GoogleFonts.cairo(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () => context.push('/matron/scan'),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(48, 40),
                                       side: const BorderSide(color: AppTheme.border),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(8),
