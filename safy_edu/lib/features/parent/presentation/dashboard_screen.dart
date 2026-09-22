@@ -136,9 +136,39 @@ class _DashboardView extends StatelessWidget {
       actions: [
         IconButton(
           icon: const Icon(
-            Icons.map_outlined,
+            Icons.video_library_outlined,
+            color: AppTheme.primaryDark,
+            size: 21,
+          ),
+          constraints: AppTheme.touchTargetConstraints,
+          tooltip: 'المركز التعليمي والمكتبة',
+          onPressed: () => context.push('/content'),
+        ),
+        IconButton(
+          icon: const Icon(
+            Icons.chat_bubble_outline_rounded,
             color: AppTheme.accentGreen,
-            size: 22,
+            size: 21,
+          ),
+          constraints: AppTheme.touchTargetConstraints,
+          tooltip: 'مركز التذاكر والتواصل',
+          onPressed: () => context.push('/inbox'),
+        ),
+        IconButton(
+          icon: const Icon(
+            Icons.calendar_month_outlined,
+            color: AppTheme.primaryDark,
+            size: 21,
+          ),
+          constraints: AppTheme.touchTargetConstraints,
+          tooltip: 'حجز مؤتمر المعلمين (PTM)',
+          onPressed: () => context.push('/ptm'),
+        ),
+        IconButton(
+          icon: const Icon(
+            Icons.map_outlined,
+            color: AppTheme.textSecondary,
+            size: 21,
           ),
           constraints: AppTheme.touchTargetConstraints,
           tooltip: 'تتبع الحافلة المباشر',
@@ -147,22 +177,12 @@ class _DashboardView extends StatelessWidget {
         IconButton(
           icon: const Icon(
             Icons.point_of_sale_rounded,
-            color: AppTheme.primaryDark,
-            size: 22,
+            color: AppTheme.textSecondary,
+            size: 21,
           ),
           constraints: AppTheme.touchTargetConstraints,
           tooltip: 'نقطة بيع الكانتين (POS)',
           onPressed: () => context.push('/canteen-pos'),
-        ),
-        IconButton(
-          icon: const Icon(
-            Icons.nfc_rounded,
-            color: AppTheme.textSecondary,
-            size: 22,
-          ),
-          constraints: AppTheme.touchTargetConstraints,
-          tooltip: 'ماسح مشرفة الحافلة',
-          onPressed: () => context.push('/matron/scan'),
         ),
         const SizedBox(width: 4),
       ],
