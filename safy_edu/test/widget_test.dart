@@ -40,11 +40,11 @@ void main() {
       );
     });
 
-    test('SelectChildEvent updates selectedChild to National track', () async {
+    test('SelectChildEvent updates selectedChild to American track', () async {
       bloc.add(const LoadSiblingsEvent());
       await bloc.stream.firstWhere((s) => s is SiblingSelectorLoaded);
 
-      bloc.add(const SelectChildEvent('child-national-002'));
+      bloc.add(const SelectChildEvent('child-american-003'));
 
       await expectLater(
         bloc.stream,
@@ -52,14 +52,24 @@ void main() {
           isA<SiblingSelectorLoaded>().having(
             (s) => s.selectedChild.nameAr,
             'selectedChild name',
-            'سلمى بركات',
+            'يوسف بركات',
           ).having(
             (s) => s.selectedChild.curriculumTrack,
             'selectedChild track',
-            CurriculumTrack.national,
+            CurriculumTrack.american,
           ),
         ),
       );
+    });
+
+    test('Selecting non-existent child ID leaves selectedChild unchanged', () async {
+      bloc.add(const LoadSiblingsEvent());
+      await bloc.stream.firstWhere((s) => s is SiblingSelectorLoaded);
+
+      bloc.add(const SelectChildEvent('non-existent-id'));
+
+      // The state should remain the same loaded state without throwing
+      expect((bloc.state as SiblingSelectorLoaded).selectedChild.id, 'child-igcse-001');
     });
   });
 }

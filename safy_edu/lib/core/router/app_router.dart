@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import '../../features/parent/presentation/dashboard_screen.dart';
 import '../../features/logistics/presentation/matron_scan_screen.dart';
+import '../../features/auth/presentation/login_screen.dart';
 
 /// Declarative App Routing using GoRouter with deep-linking support
 final GoRouter appRouter = GoRouter(
@@ -10,6 +11,11 @@ final GoRouter appRouter = GoRouter(
       path: '/',
       name: 'dashboard',
       builder: (context, state) => const DashboardScreen(),
+    ),
+    GoRoute(
+      path: '/login',
+      name: 'login',
+      builder: (context, state) => const LoginScreen(),
     ),
     GoRoute(
       path: '/matron/scan',
