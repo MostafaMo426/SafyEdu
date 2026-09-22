@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Clock,
   TrendingUp,
+  Film,
 } from 'lucide-react';
 
 export default function AdminDashboardPage() {
@@ -31,7 +32,7 @@ export default function AdminDashboardPage() {
               مرحباً بك في منصة العمليات والإدارة المركزية — SafyEdu
             </h1>
             <p className="text-xs text-brand-slate-300 mt-1 max-w-2xl leading-relaxed">
-              مركز التحكم الموحد للمدارس الدولية والخاصة: متابعة خطوط الحافلات الحية، محافظ المقصف الإلكترونية، رصد درجات الطلاب، وتذاكر أولياء الأمور.
+              مركز التحكم الموحد للمدارس الدولية والخاصة: متابعة خطوط الحافلات الحية، محافظ المقصف الإلكترونية، رصد درجات الطلاب، استوديو المحتوى المشفر، وتذاكر أولياء الأمور.
             </p>
           </div>
 
@@ -66,9 +67,14 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* Card 2: Active Fleet */}
-        <div className="bg-white border border-brand-slate-200 rounded-2xl p-5 shadow-sm">
+        <Link
+          href="/logistics/fleet"
+          className="bg-white border border-brand-slate-200 hover:border-brand-emerald-500 rounded-2xl p-5 shadow-sm transition-all block group"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-brand-slate-500">حافلات قيد التشغيل</span>
+            <span className="text-xs font-bold text-brand-slate-500 group-hover:text-brand-emerald-600 transition-colors">
+              حافلات قيد التشغيل
+            </span>
             <div className="p-2.5 rounded-xl bg-brand-emerald-50 text-brand-emerald-600">
               <Bus className="w-5 h-5" />
             </div>
@@ -78,12 +84,17 @@ export default function AdminDashboardPage() {
             <span className="text-xs font-bold text-brand-emerald-600">مباشر</span>
           </div>
           <p className="text-[11px] text-brand-slate-400 mt-1">متوسط الانضباط الزمني للمسارات ٩٨.٤٪</p>
-        </div>
+        </Link>
 
         {/* Card 3: Finance / Canteen */}
-        <div className="bg-white border border-brand-slate-200 rounded-2xl p-5 shadow-sm">
+        <Link
+          href="/finance"
+          className="bg-white border border-brand-slate-200 hover:border-brand-emerald-500 rounded-2xl p-5 shadow-sm transition-all block group"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-brand-slate-500">إيرادات المقصف اليومية</span>
+            <span className="text-xs font-bold text-brand-slate-500 group-hover:text-brand-emerald-600 transition-colors">
+              إيرادات المقصف اليومية
+            </span>
             <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
               <WalletCards className="w-5 h-5" />
             </div>
@@ -93,12 +104,17 @@ export default function AdminDashboardPage() {
             <span className="text-xs font-bold text-brand-slate-600">ج.م</span>
           </div>
           <p className="text-[11px] text-brand-slate-400 mt-1">معاملات عبر أساور وبطاقات NFC المدرسية</p>
-        </div>
+        </Link>
 
         {/* Card 4: Support Tickets */}
-        <div className="bg-white border border-brand-slate-200 rounded-2xl p-5 shadow-sm">
+        <Link
+          href="/support"
+          className="bg-white border border-brand-slate-200 hover:border-brand-emerald-500 rounded-2xl p-5 shadow-sm transition-all block group"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-brand-slate-500">تذاكر أولياء الأمور المفتوحة</span>
+            <span className="text-xs font-bold text-brand-slate-500 group-hover:text-brand-emerald-600 transition-colors">
+              تذاكر أولياء الأمور المفتوحة
+            </span>
             <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600">
               <LifeBuoy className="w-5 h-5" />
             </div>
@@ -108,71 +124,105 @@ export default function AdminDashboardPage() {
             <span className="text-xs font-bold text-brand-slate-500">تذاكر معلقة</span>
           </div>
           <p className="text-[11px] text-brand-slate-400 mt-1">متوسط زمن الاستجابة: ١٤ دقيقة</p>
-        </div>
+        </Link>
       </div>
 
-      {/* Quick Launchpad */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Module 1: Fleet Logistics */}
-        <Link
-          href="/logistics/fleet"
-          className="group bg-white border border-brand-slate-200 hover:border-brand-emerald-500 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
-        >
-          <div>
-            <div className="w-10 h-10 rounded-xl bg-brand-slate-900 text-brand-emerald-400 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-              <Bus className="w-5 h-5" />
+      {/* Quick Launchpad — All Active Modules */}
+      <div>
+        <h2 className="text-base font-bold text-brand-slate-900 mb-3">
+          الوصول السريع إلى وحدات النظام
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Module 1: Fleet Logistics */}
+          <Link
+            href="/logistics/fleet"
+            className="group bg-white border border-brand-slate-200 hover:border-brand-emerald-500 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
+          >
+            <div>
+              <div className="w-10 h-10 rounded-xl bg-brand-slate-900 text-brand-emerald-400 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                <Bus className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm font-bold text-brand-slate-900 group-hover:text-brand-emerald-600 transition-colors">
+                غرفة عمليات أسطول الحافلات
+              </h3>
+              <p className="text-xs text-brand-slate-500 mt-1 leading-relaxed">
+                تتبع الحافلات المدرسية عبر MapLibre و OpenStreetMap مع رصد السرعات والإشغال لحظياً.
+              </p>
             </div>
-            <h3 className="text-base font-bold text-brand-slate-900 group-hover:text-brand-emerald-600 transition-colors">
-              غرفة عمليات أسطول الحافلات
-            </h3>
-            <p className="text-xs text-brand-slate-500 mt-1.5 leading-relaxed">
-              عرض خريطة حية لتتبع الحافلات المدرسية عبر MapLibre و OpenStreetMap، مراقبة سرعات السائقين ونسب إشغال الركاب فورياً.
-            </p>
-          </div>
-          <div className="mt-4 pt-3 border-t border-brand-slate-100 flex items-center justify-between text-xs font-bold text-brand-emerald-600">
-            <span>فتح الخريطة الحية</span>
-            <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
-          </div>
-        </Link>
+            <div className="mt-4 pt-3 border-t border-brand-slate-100 flex items-center justify-between text-xs font-bold text-brand-emerald-600">
+              <span>فتح غرفة العمليات</span>
+              <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
+            </div>
+          </Link>
 
-        {/* Module 2: Academics */}
-        <div className="group bg-white border border-brand-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between opacity-80">
-          <div>
-            <div className="w-10 h-10 rounded-xl bg-brand-slate-100 text-brand-slate-600 flex items-center justify-center mb-3">
-              <GraduationCap className="w-5 h-5" />
+          {/* Module 2: Academics */}
+          <Link
+            href="/academics"
+            className="group bg-white border border-brand-slate-200 hover:border-brand-emerald-500 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
+          >
+            <div>
+              <div className="w-10 h-10 rounded-xl bg-brand-slate-900 text-purple-400 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm font-bold text-brand-slate-900 group-hover:text-brand-emerald-600 transition-colors">
+                الشؤون الأكاديمية والاحتياط
+              </h3>
+              <p className="text-xs text-brand-slate-500 mt-1 leading-relaxed">
+                دفتر درجات المسارات (IGCSE, American, National) وجدول حصص الاحتياط السريعة.
+              </p>
             </div>
-            <h3 className="text-base font-bold text-brand-slate-900">
-              الشؤون الأكاديمية والشهادات
-            </h3>
-            <p className="text-xs text-brand-slate-500 mt-1.5 leading-relaxed">
-              إدارة رصد درجات المواد، الحدود المعيارية للشهادة البريطانية (IGCSE) ونظام المعدل التراكمي للثانوية الأمريكية (GPA).
-            </p>
-          </div>
-          <div className="mt-4 pt-3 border-t border-brand-slate-100 flex items-center justify-between text-xs font-semibold text-brand-slate-400">
-            <span>قيد التطوير في المرحلة القادمة</span>
-            <Clock className="w-4 h-4" />
-          </div>
-        </div>
+            <div className="mt-4 pt-3 border-t border-brand-slate-100 flex items-center justify-between text-xs font-bold text-brand-emerald-600">
+              <span>فتح السجل الأكاديمي</span>
+              <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
+            </div>
+          </Link>
 
-        {/* Module 3: Finance */}
-        <div className="group bg-white border border-brand-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between opacity-80">
-          <div>
-            <div className="w-10 h-10 rounded-xl bg-brand-slate-100 text-brand-slate-600 flex items-center justify-center mb-3">
-              <WalletCards className="w-5 h-5" />
+          {/* Module 3: Finance */}
+          <Link
+            href="/finance"
+            className="group bg-white border border-brand-slate-200 hover:border-brand-emerald-500 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
+          >
+            <div>
+              <div className="w-10 h-10 rounded-xl bg-brand-slate-900 text-amber-400 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                <WalletCards className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm font-bold text-brand-slate-900 group-hover:text-brand-emerald-600 transition-colors">
+                المالية وحسابات المقصف
+              </h3>
+              <p className="text-xs text-brand-slate-500 mt-1 leading-relaxed">
+                شحن محافظ Paymob/فوري، فحص مشتريات بطاقات المقصف والتحقق من قيود الحساسية.
+              </p>
             </div>
-            <h3 className="text-base font-bold text-brand-slate-900">
-              المالية وحسابات المقصف
-            </h3>
-            <p className="text-xs text-brand-slate-500 mt-1.5 leading-relaxed">
-              شحن محافظ أولياء الأمور، كشف حساب مشتريات بطاقات NFC، وضبط القيود الغذائية والحساسية للأطعمة.
-            </p>
-          </div>
-          <div className="mt-4 pt-3 border-t border-brand-slate-100 flex items-center justify-between text-xs font-semibold text-brand-slate-400">
-            <span>قيد التطوير في المرحلة القادمة</span>
-            <Clock className="w-4 h-4" />
-          </div>
+            <div className="mt-4 pt-3 border-t border-brand-slate-100 flex items-center justify-between text-xs font-bold text-brand-emerald-600">
+              <span>فتح الحسابات والمقصف</span>
+              <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
+            </div>
+          </Link>
+
+          {/* Module 4: Content Studio */}
+          <Link
+            href="/content"
+            className="group bg-white border border-brand-slate-200 hover:border-brand-emerald-500 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
+          >
+            <div>
+              <div className="w-10 h-10 rounded-xl bg-brand-slate-900 text-brand-emerald-400 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                <Film className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm font-bold text-brand-slate-900 group-hover:text-brand-emerald-600 transition-colors">
+                استوديو المحتوى و DRM
+              </h3>
+              <p className="text-xs text-brand-slate-500 mt-1 leading-relaxed">
+                رفع محاضرات الفيديو المشفرة (HLS/AES-128) والكتب الرقمية المحمية بالعلامة المائية.
+              </p>
+            </div>
+            <div className="mt-4 pt-3 border-t border-brand-slate-100 flex items-center justify-between text-xs font-bold text-brand-emerald-600">
+              <span>فتح استوديو المحتوى</span>
+              <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
+            </div>
+          </Link>
         </div>
       </div>
     </div>
   );
 }
+

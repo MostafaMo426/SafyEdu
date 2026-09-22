@@ -75,3 +75,76 @@ export interface SubstituteRecord {
   status: AbsenceStatus;
   notifiedAt: string;
 }
+
+// ── Content Studio Types ──────────────────────────────────────────────────────
+export type ContentType = 'VIDEO' | 'PDF';
+export type ContentStatus = 'PROCESSING' | 'READY' | 'FAILED';
+
+export interface ContentItem {
+  id: string;
+  title: string;
+  titleEn?: string;
+  type: ContentType;
+  subject: string;
+  grade: string;
+  department: Department;
+  teacherName: string;
+  status: ContentStatus;
+  fileSize: string;
+  duration?: string;
+  hlsSegments?: number;
+  encryption: string;
+  viewsCount?: number;
+  downloadsCount?: number;
+  uploadedAt: string;
+  previewUrl?: string;
+}
+
+// ── Support & Ticketing Types ─────────────────────────────────────────────────
+export type TicketCategory = 'ACADEMIC' | 'TRANSPORT' | 'FINANCE' | 'CLINIC' | 'GENERAL';
+export type TicketStatus = 'OPEN' | 'WAITING_ON_PARENT' | 'RESOLVED';
+export type TicketPriority = 'HIGH' | 'MEDIUM' | 'LOW';
+
+export interface TicketMessage {
+  id: string;
+  senderName: string;
+  senderRole: 'PARENT' | 'ADMIN' | 'SUPPORT_AGENT';
+  content: string;
+  timestamp: string;
+  isInternalNote?: boolean;
+}
+
+export interface SupportTicket {
+  id: string;
+  ticketNumber: string;
+  parentName: string;
+  parentPhone: string;
+  studentName: string;
+  studentClass: string;
+  category: TicketCategory;
+  subject: string;
+  description: string;
+  status: TicketStatus;
+  priority: TicketPriority;
+  assignedDepartment: string;
+  assignedAgent?: string;
+  createdAt: string;
+  lastUpdatedAt: string;
+  unreadCount?: number;
+  messages: TicketMessage[];
+}
+
+export type AnnouncementTarget = 'school_wide' | 'department_specific';
+
+export interface Announcement {
+  id: string;
+  title: string;
+  message: string;
+  target: AnnouncementTarget;
+  department?: Department | 'FLEET' | 'ALL';
+  priority: 'NORMAL' | 'URGENT';
+  sender: string;
+  createdAt: string;
+  deliveredCount: number;
+}
+
