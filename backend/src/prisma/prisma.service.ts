@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+import { applyTenantScope } from '../tenant/tenant-scope';
 
 @Injectable()
 export class PrismaService
@@ -16,6 +17,17 @@ export class PrismaService
         { emit: 'stdout', level: 'warn' },
         { emit: 'stdout', level: 'error' },
       ],
+    });
+
+    // Tenant isolation middleware: injects the request-scoped tenantId
+    // (from AsyncLocalStorage, populated by TenantContextInterceptor)
+    // into every model query. No-op outside a tenant context
+    // (public routes, SUPERADMIN, pre-auth guard lookups).
+    // NOTE: $use middleware does not apply to $queryRaw/$executeRaw —
+    // the codebase currently contains no raw queries; any added later
+    // must be tenant-scoped manually.
+    this.$use(async (params, next) => {
+      return next(applyTenantScope(params));
     });
   }
 
