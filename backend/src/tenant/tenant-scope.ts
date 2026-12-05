@@ -150,7 +150,19 @@ export function applyTenantScope(
   params: Prisma.MiddlewareParams,
 ): Prisma.MiddlewareParams {
   const store = currentTenantStore();
-  if (!store || store.bypass || !params.model) return params;
+  if (!store) {
+    // FAIL CLOSED: a Prisma query outside any tenant context means
+    // either a bug (missing interceptor) or an exempted pre-auth /
+    // WebSocket path that forgot runWithoutTenantScope(). Never
+    // silently run unscoped.
+    throw new Error(
+      `[TenantIsolation] Prisma ${params.action} on ${params.model ?? '?'} ` +
+        `args=${JSON.stringify(params.args)?.slice(0, 300)} ` +
+        'executed without tenant context. Pre-auth/WS lookups must be ' +
+        'wrapped in runWithoutTenantScope().',
+    );
+  }
+  if (store.bypass || !params.model) return params;
 
   const tenantId = store.tenantId;
   const whereScope = tenantWhereFor(params.model, tenantId);

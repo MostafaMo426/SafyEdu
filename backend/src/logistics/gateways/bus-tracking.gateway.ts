@@ -13,7 +13,10 @@ import { UseGuards, Logger } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { SystemRole } from '@prisma/client';
 import { RedisService } from '../../common/redis/redis.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { runWithoutTenantScope } from '../../tenant/tenant-context';
 import { BusTelemetryService, TelemetryPoint } from '../services/bus-telemetry.service';
 import { WsJwtGuard } from '../../auth/guards/ws-jwt.guard';
 import { IsNumber, IsString, IsOptional, validateSync } from 'class-validator';
@@ -127,6 +130,7 @@ export class BusTrackingGateway
     private readonly config: ConfigService,
     private readonly redis: RedisService,
     private readonly telemetryService: BusTelemetryService,
+    private readonly prisma: PrismaService,
   ) {}
 
   afterInit(server: Server) {
@@ -188,6 +192,13 @@ export class BusTrackingGateway
     }
 
     const room = this.routeRoom(validated.routeId);
+
+    // Tenant + authorization check: the socket may only subscribe to a
+    // route that belongs to its JWT tenant AND that it has a legitimate
+    // relationship with (school staff, the route's matron, or a parent
+    // of a student assigned to the route). SUPERADMIN bypasses.
+    await this.authorizeRouteSubscription((client as any).user, validated.routeId);
+
     await client.join(room);
     this.logger.debug(`Client ${client.id} joined room ${room}`);
 
@@ -336,6 +347,73 @@ export class BusTrackingGateway
   // ──────────────────────────────────────────────────────────
   //  Real-Time Logistics Events (Boarding & Absence)
   // ──────────────────────────────────────────────────────────
+
+  /**
+   * Verifies that the socket user may receive live telemetry for
+   * `routeId`. WebSocket handlers run outside the HTTP tenant
+   * interceptor, so all Prisma access here is wrapped in
+   * runWithoutTenantScope() and scoped manually via the JWT tenantId.
+   */
+  private async authorizeRouteSubscription(user: any, routeId: string) {
+    const roles: string[] = Array.isArray(user?.roles) ? user.roles : [];
+    const isSuperAdmin = roles.includes(SystemRole.SUPERADMIN);
+    const staffRoles: SystemRole[] = [
+      SystemRole.SCHOOL_ADMIN,
+      SystemRole.VICE_PRINCIPAL,
+    ];
+    const isSchoolStaff = roles.some((r) =>
+      staffRoles.includes(r as SystemRole),
+    );
+
+    // A non-platform user without a tenantId belongs to no school —
+    // fail closed before touching the database.
+    if (!isSuperAdmin && !user?.tenantId) {
+      throw new WsException('Forbidden: no tenant context');
+    }
+
+    // Load the route scoped to the caller's tenant. SUPERADMIN may
+    // look up any route; everyone else is restricted to their own.
+    const route = await runWithoutTenantScope(async () =>
+      isSuperAdmin
+        ? this.prisma.busRoute.findUnique({
+            where: { id: routeId },
+            include: { matron: true },
+          })
+        : this.prisma.busRoute.findFirst({
+            where: { id: routeId, tenantId: user.tenantId },
+            include: { matron: true },
+          }),
+    );
+
+    if (!route) {
+      throw new WsException('Bus route not found');
+    }
+
+    // School staff may monitor any route in their tenant.
+    if (isSuperAdmin || isSchoolStaff) return;
+
+    // The matron physically assigned to this route.
+    if (route.matron?.userId === user.sub) return;
+
+    // A parent of a student assigned to this route.
+    const parentLink = await runWithoutTenantScope(async () =>
+      this.prisma.parentStudentLink.findFirst({
+        where: {
+          parentProfile: { userId: user.sub },
+          studentProfile: { transportAssignment: { routeId: route.id } },
+        },
+        select: { id: true },
+      }),
+    );
+    if (parentLink) return;
+
+    this.logger.warn(
+      `Blocked WS subscribe_route for user ${user?.sub} on route ${routeId} (tenant ${user?.tenantId})`,
+    );
+    throw new WsException(
+      'Forbidden: not the driver, matron, or a parent of a student on this route',
+    );
+  }
 
   /**
    * Broadcast an NFC tap boarding/alighting event to:

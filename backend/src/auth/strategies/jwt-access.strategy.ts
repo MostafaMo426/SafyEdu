@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../common/redis/redis.service';
 import { JwtPayload } from '../auth.service';
+import { runWithoutTenantScope } from '../../tenant/tenant-context';
 
 /**
  * Guards routes requiring a valid, non-expired access token.
@@ -33,10 +34,14 @@ export class JwtAccessStrategy extends PassportStrategy(Strategy, 'jwt') {
     }
 
     // Confirm user still active in DB (infrequent check acceptable here)
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: { id: true, tenantId: true, status: true },
-    });
+    // Runs in the guard phase — before the tenant interceptor — so it
+    // is explicitly exempted from tenant scoping (lookup is by user id).
+    const user = await runWithoutTenantScope(async () =>
+      this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { id: true, tenantId: true, status: true },
+      }),
+    );
 
     if (!user || user.status !== 'ACTIVE') {
       throw new UnauthorizedException('User account is not active');

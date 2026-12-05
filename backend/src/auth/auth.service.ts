@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../common/redis/redis.service';
 import * as argon2 from 'argon2';
 import { nanoid } from 'nanoid';
+import { runWithoutTenantScope } from '../tenant/tenant-context';
 import type { User } from '@prisma/client';
 
 export interface JwtPayload {
@@ -40,9 +41,13 @@ export class AuthService {
   //  Validate user credentials (called by LocalStrategy)
   // ──────────────────────────────────────────────────────────────
   async validateUser(email: string, password: string): Promise<User> {
-    const user = await this.prisma.user.findUnique({
-      where: { email: email.toLowerCase().trim() },
-    });
+    // Login runs in the guard phase (@Public route) before the tenant
+    // interceptor — explicitly exempted; lookup is by globally-unique email.
+    const user = await runWithoutTenantScope(async () =>
+      this.prisma.user.findUnique({
+        where: { email: email.toLowerCase().trim() },
+      }),
+    );
 
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');

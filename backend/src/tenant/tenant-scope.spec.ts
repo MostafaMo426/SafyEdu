@@ -1,4 +1,4 @@
-import { tenantStorage, buildTenantStore } from './tenant-context';
+import { tenantStorage, buildTenantStore, runWithoutTenantScope } from './tenant-context';
 import { applyTenantScope, tenantWhereFor } from './tenant-scope';
 import { SystemRole } from '@prisma/client';
 
@@ -122,9 +122,16 @@ describe('applyTenantScope', () => {
     expect(result.args.where).toEqual({});
   });
 
-  it('is a no-op outside any tenant context (pre-auth guards, seeds)', () => {
+  it('throws when there is no tenant context (fail closed)', () => {
     const params = { model: 'Wallet', action: 'findMany', args: { where: {} } };
-    const result = applyTenantScope(params as any);
+    expect(() => applyTenantScope(params as any)).toThrow(
+      /without tenant context/,
+    );
+  });
+
+  it('runWithoutTenantScope explicitly exempts pre-auth/WS lookups', () => {
+    const params = { model: 'User', action: 'findUnique', args: { where: {} } };
+    const result = runWithoutTenantScope(() => applyTenantScope(params as any));
     expect(result.args.where).toEqual({});
   });
 

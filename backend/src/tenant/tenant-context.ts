@@ -26,6 +26,20 @@ export function currentTenantStore(): TenantContextStore | undefined {
 }
 
 /**
+ * Explicit exemption for queries that MUST run without tenant
+ * filtering: pre-auth lookups (Passport strategies in the guard
+ * phase, before the interceptor establishes context) and
+ * WebSocket handlers (no ALS context at all).
+ *
+ * Callers must still apply their own scoping (e.g. an explicit
+ * `tenantId` in the where clause) — this only prevents the
+ * middleware from throwing "missing context".
+ */
+export function runWithoutTenantScope<T>(fn: () => T): T {
+  return tenantStorage.run({ tenantId: null, bypass: true }, fn);
+}
+
+/**
  * Builds the store for a request from the Passport-attached user.
  * `user` is the JwtPayload produced by JwtAccessStrategy.
  */
