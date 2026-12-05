@@ -1,4 +1,9 @@
-import { tenantStorage, buildTenantStore, runWithoutTenantScope } from './tenant-context';
+import {
+  tenantStorage,
+  requestPathStorage,
+  buildTenantStore,
+  runWithoutTenantScope,
+} from './tenant-context';
 import { applyTenantScope, tenantWhereFor } from './tenant-scope';
 import { SystemRole } from '@prisma/client';
 
@@ -123,10 +128,36 @@ describe('applyTenantScope', () => {
   });
 
   it('throws when there is no tenant context (fail closed)', () => {
-    const params = { model: 'Wallet', action: 'findMany', args: { where: {} } };
-    expect(() => applyTenantScope(params as any)).toThrow(
-      /without tenant context/,
-    );
+    const params = {
+      model: 'User',
+      action: 'findUnique',
+      args: { where: { email: 'secret@example.com', passwordHash: 'argon2$...' } },
+    };
+    let message = '';
+    try {
+      applyTenantScope(params as any);
+    } catch (e: any) {
+      message = e.message;
+    }
+    expect(message).toMatch(/without tenant context/);
+    // Query values must never reach the error (logs).
+    expect(message).not.toContain('secret@example.com');
+    expect(message).not.toContain('argon2');
+    expect(message).toContain('findUnique');
+    expect(message).toContain('User');
+  });
+
+  it('includes the request path in the error when available', () => {
+    const params = { model: 'Wallet', action: 'findMany', args: {} };
+    let message = '';
+    try {
+      requestPathStorage.run({ path: '/api/v1/wallet/abc' }, () =>
+        applyTenantScope(params as any),
+      );
+    } catch (e: any) {
+      message = e.message;
+    }
+    expect(message).toContain('/api/v1/wallet/abc');
   });
 
   it('runWithoutTenantScope explicitly exempts pre-auth/WS lookups', () => {

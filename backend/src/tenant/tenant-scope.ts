@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { currentTenantStore } from './tenant-context';
+import { currentTenantStore, currentRequestPath } from './tenant-context';
 
 /**
  * Tenant isolation scope for the Prisma middleware.
@@ -155,11 +155,17 @@ export function applyTenantScope(
     // either a bug (missing interceptor) or an exempted pre-auth /
     // WebSocket path that forgot runWithoutTenantScope(). Never
     // silently run unscoped.
+    //
+    // SECURITY: never include params.args in this message — query
+    // values can carry emails, tokens and password hashes into logs.
+    // Model + operation + request path are sufficient to locate the
+    // offending call site.
+    const path = currentRequestPath();
     throw new Error(
       `[TenantIsolation] Prisma ${params.action} on ${params.model ?? '?'} ` +
-        `args=${JSON.stringify(params.args)?.slice(0, 300)} ` +
-        'executed without tenant context. Pre-auth/WS lookups must be ' +
-        'wrapped in runWithoutTenantScope().',
+        `executed without tenant context` +
+        (path ? ` (request: ${path})` : '') +
+        '. Pre-auth/WS lookups must be wrapped in runWithoutTenantScope().',
     );
   }
   if (store.bypass || !params.model) return params;

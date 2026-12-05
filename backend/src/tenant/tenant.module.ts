@@ -1,8 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { TenantService } from './tenant.service';
 import { TenantController } from './tenant.controller';
 import { TenantContextInterceptor } from './tenant-context.interceptor';
+import { TenantPathMiddleware } from './tenant-path.middleware';
 
 @Module({
   controllers: [TenantController],
@@ -13,4 +14,8 @@ import { TenantContextInterceptor } from './tenant-context.interceptor';
   ],
   exports: [TenantService],
 })
-export class TenantModule {}
+export class TenantModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(TenantPathMiddleware).forRoutes('*');
+  }
+}
