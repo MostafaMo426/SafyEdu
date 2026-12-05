@@ -74,8 +74,11 @@ export class DietaryController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Retrieve student dietary restrictions' })
   @ApiResponse({ status: 200, description: 'Returns active restrictions' })
-  async getRestrictions(@Param('studentId') studentId: string) {
-    const wallet = await this.walletService.getWallet(studentId);
+  async getRestrictions(@Param('studentId') studentId: string, @Request() req: any) {
+    const wallet = await this.walletService.getWallet(studentId, {
+      sub: req.user?.sub,
+      roles: req.user?.roles ?? [],
+    });
     return {
       studentId,
       dailyLimit: Number(wallet.dailyLimit),

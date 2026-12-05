@@ -53,6 +53,7 @@ export class PaymentController {
       dto.amountEGP,
       dto.paymentMethod,
       requestingUserId,
+      req.user?.roles ?? [],
     );
   }
 
@@ -108,7 +109,10 @@ export class PaymentController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get student wallet balance and ledger history' })
   @ApiResponse({ status: 200, description: 'Returns wallet details and recent transactions' })
-  async getWallet(@Param('studentId') studentId: string) {
-    return this.walletService.getWallet(studentId);
+  async getWallet(@Param('studentId') studentId: string, @Request() req: any) {
+    return this.walletService.getWallet(studentId, {
+      sub: req.user?.sub,
+      roles: req.user?.roles ?? [],
+    });
   }
 }

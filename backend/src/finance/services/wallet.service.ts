@@ -22,6 +22,13 @@ export interface CanteenCartItem {
   qty: number;
 }
 
+/** Roles allowed to read/top-up any student's wallet in their tenant. */
+const WALLET_STAFF_ROLES = new Set<string>([
+  SystemRole.SUPERADMIN,
+  SystemRole.SCHOOL_ADMIN,
+  SystemRole.VICE_PRINCIPAL,
+]);
+
 @Injectable()
 export class WalletService {
   private readonly logger = new Logger(WalletService.name);
@@ -62,9 +69,66 @@ export class WalletService {
   }
 
   /**
+   * Ownership check for wallet reads and top-ups (IDOR fix).
+   *
+   * Allowed callers:
+   *  - the student themselves (wallet.userId === requestingUserId)
+   *  - a parent linked via ParentStudentLink
+   *  - staff roles: SUPERADMIN / SCHOOL_ADMIN / VICE_PRINCIPAL
+   *
+   * Fails closed: no requesting user or no matching link → 403.
+   * The wallet lookup itself runs under tenant middleware scope, so a
+   * cross-tenant wallet id resolves to null → 404 before this check.
+   */
+  private async assertWalletAccess(
+    walletId: string,
+    requestingUserId: string | undefined,
+    requestingRoles: string[],
+  ) {
+    if (requestingRoles.some((r) => WALLET_STAFF_ROLES.has(r))) return;
+
+    const wallet = await this.prisma.wallet.findUnique({
+      where: { id: walletId },
+      include: {
+        user: {
+          include: {
+            studentProfile: {
+              include: {
+                parentLinks: { include: { parentProfile: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!wallet) {
+      throw new NotFoundException('Wallet not found');
+    }
+    if (!requestingUserId) {
+      throw new ForbiddenException('Wallet access requires an authenticated user');
+    }
+    if (wallet.userId === requestingUserId) return; // student self-access
+
+    const isLinkedParent =
+      wallet.user.studentProfile?.parentLinks.some(
+        (link) => link.parentProfile?.userId === requestingUserId,
+      ) ?? false;
+
+    if (!isLinkedParent) {
+      throw new ForbiddenException(
+        'You do not have access to this student\'s wallet',
+      );
+    }
+  }
+
+  /**
    * Retrieves a student's wallet by User UUID or StudentProfile UUID.
    */
-  async getWallet(studentOrUserId: string) {
+  async getWallet(
+    studentOrUserId: string,
+    requestingUser: { sub?: string; roles?: string[] },
+  ) {
     let wallet = await this.prisma.wallet.findFirst({
       where: {
         OR: [{ userId: studentOrUserId }, { id: studentOrUserId }],
@@ -90,6 +154,12 @@ export class WalletService {
       throw new NotFoundException(`No digital wallet found for user: ${studentOrUserId}`);
     }
 
+    await this.assertWalletAccess(
+      wallet.id,
+      requestingUser?.sub,
+      requestingUser?.roles ?? [],
+    );
+
     return wallet;
   }
 
@@ -102,6 +172,7 @@ export class WalletService {
     amountEGP: number,
     paymentMethod: PaymentMethod,
     requestingUserId: string,
+    requestingUserRoles: string[] = [],
   ): Promise<PaymentIntentResult> {
     // 1. Locate student and wallet
     const student = await this.prisma.studentProfile.findFirst({
@@ -110,11 +181,25 @@ export class WalletService {
       },
       include: {
         user: { include: { wallet: true } },
+        parentLinks: { include: { parentProfile: true } },
       },
     });
 
     if (!student) {
       throw new NotFoundException(`Student not found for identifier: ${studentId}`);
+    }
+
+    // Ownership check (IDOR fix): only the student, a linked parent,
+    // or staff roles may initiate a top-up for this student.
+    const isStaff = requestingUserRoles.some((r) => WALLET_STAFF_ROLES.has(r));
+    const isSelf = student.userId === requestingUserId;
+    const isLinkedParent = student.parentLinks.some(
+      (link) => link.parentProfile?.userId === requestingUserId,
+    );
+    if (!isStaff && !isSelf && !isLinkedParent) {
+      throw new ForbiddenException(
+        'You do not have access to top up this student\'s wallet',
+      );
     }
 
     let wallet = student.user.wallet;
