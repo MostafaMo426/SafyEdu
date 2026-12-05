@@ -4,7 +4,6 @@ import {
   Get,
   Body,
   Param,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Request,
@@ -16,7 +15,6 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { WalletService } from '../../finance/services/wallet.service';
 import { UpdateDietaryRestrictionsDto } from '../dto/dietary.dto';
 
@@ -31,7 +29,6 @@ export class DietaryController {
    * Allows parents to block specific food categories, individual products,
    * or allergen keywords (e.g. "Soda", "Peanuts") from their child's NFC card.
    */
-  @UseGuards(JwtAuthGuard)
   @Post()
   @Version('1')
   @HttpCode(HttpStatus.OK)
@@ -72,7 +69,6 @@ export class DietaryController {
    * GET /api/v1/canteen/restrictions/:studentId
    * Retrieves active dietary restrictions and daily cap for a student.
    */
-  @UseGuards(JwtAuthGuard)
   @Get(':studentId')
   @Version('1')
   @HttpCode(HttpStatus.OK)

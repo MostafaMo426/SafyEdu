@@ -17,6 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
+import { Public } from './decorators/public.decorator';
 import { LocalAuthGuard } from './guards/local-auth.guard';
 import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
 import { LoginDto } from './dto/login.dto';
@@ -32,6 +33,7 @@ export class AuthController {
    * Authenticates a user with email + password.
    * Returns a short-lived access token and a long-lived refresh token.
    */
+  @Public()
   @UseGuards(ThrottlerGuard, LocalAuthGuard)
   @Post('login')
   @Version('1')
@@ -52,6 +54,7 @@ export class AuthController {
    * POST /api/v1/auth/refresh
    * Rotates the refresh token and issues a new token pair.
    */
+  @Public()
   @UseGuards(ThrottlerGuard, JwtRefreshGuard)
   @Post('refresh')
   @Version('1')
@@ -71,6 +74,7 @@ export class AuthController {
    * DELETE /api/v1/auth/logout
    * Revokes the provided refresh token and clears the Redis session.
    */
+  @Public()
   @UseGuards(JwtRefreshGuard)
   @Delete('logout')
   @Version('1')

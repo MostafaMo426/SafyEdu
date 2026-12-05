@@ -2,7 +2,6 @@ import {
   Controller,
   Post,
   Body,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Request,
@@ -14,7 +13,8 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { SystemRole } from '@prisma/client';
+import { Roles } from '../../auth/decorators/roles.decorator';
 import { BoardingService } from '../services/boarding.service';
 import { BoardDto } from '../dto/board.dto';
 
@@ -29,7 +29,7 @@ export class BoardingController {
    * Scans a physical NFC student card, verifies assignment, persists BoardingLog,
    * and fires real-time WebSocket / Redis Pub/Sub notifications.
    */
-  @UseGuards(JwtAuthGuard)
+  @Roles(SystemRole.BUS_MATRON, SystemRole.SCHOOL_ADMIN)
   @Post()
   @Version('1')
   @HttpCode(HttpStatus.OK)

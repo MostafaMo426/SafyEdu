@@ -2,7 +2,6 @@ import {
   Controller,
   Post,
   Body,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Request,
@@ -14,7 +13,6 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AbsenceService } from '../services/absence.service';
 import { CreateAbsenceDto } from '../dto/absence.dto';
 
@@ -29,7 +27,6 @@ export class AbsenceController {
    * Parents report their child's absence from the bus for a morning, afternoon, or full day run.
    * Updates driver route live to skip the home stop.
    */
-  @UseGuards(JwtAuthGuard)
   @Post()
   @Version('1')
   @HttpCode(HttpStatus.CREATED)

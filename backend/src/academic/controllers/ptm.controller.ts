@@ -5,7 +5,6 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Request,
@@ -19,6 +18,8 @@ import {
   ApiParam,
   ApiQuery,
 } from '@nestjs/swagger';
+import { SystemRole } from '@prisma/client';
+import { Roles } from '../../auth/decorators/roles.decorator';
 import { PtmService } from '../services/ptm.service';
 import {
   BookPtmSlotDto,
@@ -38,6 +39,7 @@ export class PtmController {
    * - Validates teacher actually teaches this student in their enrolled classroom.
    * - Locks slot atomically to prevent double booking (returns 409 Conflict if taken).
    */
+  @Roles(SystemRole.PARENT)
   @Post('book')
   @Version('1')
   @HttpCode(HttpStatus.OK)
@@ -92,6 +94,7 @@ export class PtmController {
    * POST /api/v1/ptm/cycles
    * Creates a new PTM conference cycle.
    */
+  @Roles(SystemRole.SCHOOL_ADMIN, SystemRole.VICE_PRINCIPAL)
   @Post('cycles')
   @Version('1')
   @HttpCode(HttpStatus.CREATED)
@@ -105,6 +108,7 @@ export class PtmController {
    * POST /api/v1/ptm/slots
    * Creates a single conference slot for a teacher.
    */
+  @Roles(SystemRole.SCHOOL_ADMIN, SystemRole.VICE_PRINCIPAL)
   @Post('slots')
   @Version('1')
   @HttpCode(HttpStatus.CREATED)

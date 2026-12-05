@@ -4,7 +4,6 @@ import {
   Get,
   Body,
   Param,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Request,
@@ -16,7 +15,7 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Public } from '../../auth/decorators/public.decorator';
 import { WalletService } from '../services/wallet.service';
 import { TopUpRequestDto, PaymobWebhookDto } from '../dto/topup.dto';
 
@@ -30,7 +29,6 @@ export class PaymentController {
    * Allows a parent to initiate a digital wallet top-up for tuition or canteen spending.
    * Generates gateway instructions (Paymob iframe link, Fawry reference code, or InstaPay IPA).
    */
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('access-token')
   @Post('topup')
   @Version('1')
@@ -63,6 +61,7 @@ export class PaymentController {
    * Receives payment completion notifications from Paymob.
    * Atomically credits the student wallet and logs confirmed double-entry ledger entry.
    */
+  @Public()
   @Post('webhooks/paymob')
   @Version('1')
   @HttpCode(HttpStatus.OK)
@@ -82,6 +81,7 @@ export class PaymentController {
    * POST /api/v1/wallet/webhooks/fawry
    * Receives payment confirmation when cash is collected at a Fawry kiosk.
    */
+  @Public()
   @Post('webhooks/fawry')
   @Version('1')
   @HttpCode(HttpStatus.OK)
@@ -102,7 +102,6 @@ export class PaymentController {
    * GET /api/v1/wallet/:studentId
    * Retrieves student wallet balance, daily limits, and recent transaction history.
    */
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('access-token')
   @Get(':studentId')
   @Version('1')

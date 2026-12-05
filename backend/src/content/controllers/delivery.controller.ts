@@ -4,7 +4,6 @@ import {
   Get,
   Param,
   Body,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Request,
@@ -24,7 +23,6 @@ import {
 import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { VodService } from '../services/vod.service';
 import { LibraryService } from '../services/library.service';
 
@@ -48,7 +46,6 @@ const PRIVILEGED_ROLES = [
 
 @ApiTags('Content Hub — VOD & Library')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 @Controller({ path: 'content', version: '1' })
 export class DeliveryController {
   private readonly logger = new Logger(DeliveryController.name);

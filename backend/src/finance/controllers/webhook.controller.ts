@@ -1,10 +1,12 @@
 import { Controller, Post, Body, HttpCode, HttpStatus, Version } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { Public } from '../../auth/decorators/public.decorator';
 import { WalletService } from '../services/wallet.service';
 import { PaymobWebhookDto } from '../dto/topup.dto';
 
 @ApiTags('Finance - Payment Webhooks')
 @Controller({ path: 'webhooks', version: '1' })
+@Public()
 export class WebhookController {
   constructor(private readonly walletService: WalletService) {}
 

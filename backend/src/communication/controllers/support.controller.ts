@@ -6,7 +6,6 @@ import {
   Param,
   Body,
   Query,
-  UseGuards,
   Request,
   HttpCode,
   HttpStatus,
@@ -20,7 +19,6 @@ import {
   ApiBearerAuth,
   ApiQuery,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { TicketService } from '../services/ticket.service';
 import {
   CreateTicketDto,
@@ -29,7 +27,6 @@ import {
 
 @ApiTags('Communication — Administrative Ticket Center')
 @ApiBearerAuth('access-token')
-@UseGuards(JwtAuthGuard)
 @Controller({ path: 'support', version: '1' })
 export class SupportController {
   constructor(private readonly ticketService: TicketService) {}

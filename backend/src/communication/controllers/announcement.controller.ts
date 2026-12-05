@@ -4,7 +4,6 @@ import {
   Get,
   Body,
   Query,
-  UseGuards,
   Request,
   HttpCode,
   HttpStatus,
@@ -18,8 +17,6 @@ import {
   ApiBearerAuth,
   ApiQuery,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { SystemRole } from '@prisma/client';
 import { AnnouncementService } from '../services/announcement.service';
@@ -27,7 +24,6 @@ import { CreateAnnouncementDto } from '../dto/communication.dto';
 
 @ApiTags('Communication — One-Way Announcements')
 @ApiBearerAuth('access-token')
-@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller({ path: 'announcements', version: '1' })
 export class AnnouncementController {
   constructor(private readonly announcementService: AnnouncementService) {}

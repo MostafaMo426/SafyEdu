@@ -4,7 +4,6 @@ import {
   Get,
   Body,
   Param,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Version,
@@ -16,7 +15,8 @@ import {
   ApiBearerAuth,
   ApiParam,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { SystemRole } from '@prisma/client';
+import { Roles } from '../../auth/decorators/roles.decorator';
 import { GradeService } from '../services/grade.service';
 import { SubstitutionService } from '../services/substitution.service';
 import { RecordGradeDto } from '../dto/grade.dto';
@@ -62,8 +62,8 @@ export class AcademicController {
    * POST /api/v1/academic/grades
    * Records or updates a grade for a specific assessment.
    */
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('access-token')
+  @Roles(SystemRole.TEACHER, SystemRole.HEAD_OF_DEPARTMENT, SystemRole.SCHOOL_ADMIN)
   @Post('grades')
   @Version('1')
   @HttpCode(HttpStatus.OK)

@@ -3,7 +3,6 @@ import {
   Post,
   Get,
   Body,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Request,
@@ -15,7 +14,8 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { SystemRole } from '@prisma/client';
+import { Roles } from '../../auth/decorators/roles.decorator';
 import { WalletService } from '../../finance/services/wallet.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CanteenPurchaseRequestDto } from '../dto/purchase.dto';
@@ -34,7 +34,7 @@ export class CanteenController {
    * Atomically debits student wallet, enforces dietary restrictions & daily caps,
    * and sends a real-time notification to the parent.
    */
-  @UseGuards(JwtAuthGuard)
+  @Roles(SystemRole.CANTEEN_OPERATOR, SystemRole.SCHOOL_ADMIN)
   @ApiBearerAuth('access-token')
   @Post('purchase')
   @Version('1')
@@ -76,7 +76,6 @@ export class CanteenController {
    * GET /api/v1/canteen/menu
    * Retrieves all categories and available items for the tenant canteen.
    */
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('access-token')
   @Get('menu')
   @Version('1')

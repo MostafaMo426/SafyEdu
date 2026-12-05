@@ -1,7 +1,6 @@
 import {
   Controller,
   Get,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Request,
@@ -13,8 +12,6 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { SystemRole } from '@prisma/client';
 import { FleetService } from '../services/fleet.service';
@@ -32,7 +29,6 @@ export class FleetController {
    * Returns a flat JSON array of all buses with real-time GPS coordinates
    * and live passenger counts for Next.js / MapLibre visualization.
    */
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(SystemRole.SCHOOL_ADMIN, SystemRole.SUPERADMIN)
   @Get('active-fleet')
   @Version('1')

@@ -3,7 +3,6 @@ import {
   Post,
   Param,
   Body,
-  UseGuards,
   Request,
   HttpCode,
   HttpStatus,
@@ -16,13 +15,11 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { MessageService } from '../services/message.service';
 import { AddMessageDto } from '../dto/communication.dto';
 
 @ApiTags('Communication — Threaded Support Messaging')
 @ApiBearerAuth('access-token')
-@UseGuards(JwtAuthGuard)
 @Controller({ path: 'support', version: '1' })
 export class MessageController {
   constructor(private readonly messageService: MessageService) {}

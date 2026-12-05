@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -7,6 +8,8 @@ import { AuthController } from './auth.controller';
 import { JwtAccessStrategy } from './strategies/jwt-access.strategy';
 import { JwtRefreshStrategy } from './strategies/jwt-refresh.strategy';
 import { LocalStrategy } from './strategies/local.strategy';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { RolesGuard } from './guards/roles.guard';
 import { RedisModule } from '../common/redis/redis.module';
 
 @Module({
@@ -26,7 +29,18 @@ import { RedisModule } from '../common/redis/redis.module';
     RedisModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtAccessStrategy, JwtRefreshStrategy, LocalStrategy],
+  providers: [
+    AuthService,
+    JwtAccessStrategy,
+    JwtRefreshStrategy,
+    LocalStrategy,
+    // Global authentication: every route requires a valid access token
+    // unless marked with @Public().
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // Global RBAC: enforced only on routes decorated with @Roles().
+    // Must run after JwtAuthGuard so req.user is populated.
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
   exports: [AuthService, JwtModule],
 })
 export class AuthModule {}
