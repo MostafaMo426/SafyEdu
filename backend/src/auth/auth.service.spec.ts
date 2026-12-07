@@ -68,7 +68,10 @@ describe('AuthService.refreshTokens', () => {
     expect(prisma.refreshToken.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'rt-1' },
-        data: { revokedAt: expect.any(Date) },
+        data: {
+          revokedAt: expect.any(Date),
+          rotatedAt: expect.any(Date),
+        },
       }),
     );
   });

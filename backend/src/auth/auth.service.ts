@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../common/redis/redis.service';
 import * as argon2 from 'argon2';
@@ -31,6 +32,8 @@ export interface TokenPair {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
@@ -128,6 +131,9 @@ export class AuthService {
     // A revoked token being presented again means theft/replay — nuke all
     // of this user's sessions.
     if (stored.revokedAt !== null) {
+      this.logger.warn(
+        `Refresh token reuse detected for user ${stored.userId} (session ${stored.id}); revoking all sessions`,
+      );
       await this.revokeAllRefreshTokens(stored.userId);
       throw new UnauthorizedException(
         'Refresh token invalid or reused. All sessions revoked.',
@@ -139,9 +145,10 @@ export class AuthService {
     }
 
     // Revoke old token (rotation)
+    const now = new Date();
     await this.prisma.refreshToken.update({
       where: { id: stored.id },
-      data: { revokedAt: new Date() },
+      data: { revokedAt: now, rotatedAt: now },
     });
 
     return this.login(stored.user, deviceInfo, ipAddress);

@@ -77,7 +77,7 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   @Delete('logout')
   @Version('1')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Logout and revoke refresh token' })
   @ApiBearerAuth('access-token')
   async logout(@Body() dto: RefreshDto, @Request() req: any) {

@@ -524,6 +524,8 @@ model RefreshToken {
   ipAddress  String?
   expiresAt  DateTime
   revokedAt  DateTime?
+  /// Set when this token was revoked by rotation (vs. logout or reuse-nuke)
+  rotatedAt  DateTime?
   createdAt  DateTime  @default(now())
 
   @@index([userId])
