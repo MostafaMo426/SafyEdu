@@ -19,7 +19,6 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { Public } from './decorators/public.decorator';
 import { LocalAuthGuard } from './guards/local-auth.guard';
-import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 
@@ -55,15 +54,16 @@ export class AuthController {
    * Rotates the refresh token and issues a new token pair.
    */
   @Public()
-  @UseGuards(ThrottlerGuard, JwtRefreshGuard)
+  @UseGuards(ThrottlerGuard)
   @Post('refresh')
   @Version('1')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate refresh token and get new token pair' })
-  @ApiBearerAuth('access-token')
+  @ApiResponse({ status: 401, description: 'Invalid, expired or reused refresh token' })
   async refresh(@Body() dto: RefreshDto, @Request() req: any) {
+    // The opaque refresh token in the body is the credential — no bearer JWT
+    // is involved. AuthService looks the user up from the stored token hash.
     return this.auth.refreshTokens(
-      req.user.sub,
       dto.refreshToken,
       req.headers['user-agent'],
       req.ip,
@@ -74,8 +74,7 @@ export class AuthController {
    * DELETE /api/v1/auth/logout
    * Revokes the provided refresh token and clears the Redis session.
    */
-  @Public()
-  @UseGuards(JwtRefreshGuard)
+  @UseGuards(ThrottlerGuard)
   @Delete('logout')
   @Version('1')
   @HttpCode(HttpStatus.NO_CONTENT)

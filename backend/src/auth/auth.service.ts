@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../common/redis/redis.service';
 import * as argon2 from 'argon2';
+import { createHash } from 'crypto';
 import { nanoid } from 'nanoid';
 import { runWithoutTenantScope } from '../tenant/tenant-context';
 import type { User } from '@prisma/client';
@@ -107,29 +108,34 @@ export class AuthService {
   //  Refresh token rotation
   // ──────────────────────────────────────────────────────────────
   async refreshTokens(
-    userId: string,
     incomingRefreshToken: string,
     deviceInfo?: string,
     ipAddress?: string,
   ): Promise<TokenPair> {
-    const tokenHash = await argon2.hash(incomingRefreshToken);
+    // Stable lookup: SHA-256 of the opaque token. Argon2 cannot be used here —
+    // its random salt makes every hash different, so verification never matched.
+    const tokenHash = this.hashRefreshToken(incomingRefreshToken);
 
-    const stored = await this.prisma.refreshToken.findFirst({
-      where: {
-        userId,
-        tokenHash,
-        revokedAt: null,
-        expiresAt: { gt: new Date() },
-      },
+    const stored = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash },
       include: { user: true },
     });
 
     if (!stored) {
-      // Possible token reuse — revoke ALL tokens for this user (security measure)
-      await this.revokeAllRefreshTokens(userId);
+      throw new UnauthorizedException('Refresh token invalid');
+    }
+
+    // A revoked token being presented again means theft/replay — nuke all
+    // of this user's sessions.
+    if (stored.revokedAt !== null) {
+      await this.revokeAllRefreshTokens(stored.userId);
       throw new UnauthorizedException(
         'Refresh token invalid or reused. All sessions revoked.',
       );
+    }
+
+    if (stored.expiresAt <= new Date()) {
+      throw new UnauthorizedException('Refresh token expired');
     }
 
     // Revoke old token (rotation)
@@ -145,9 +151,9 @@ export class AuthService {
   //  Logout — revoke specific refresh token and clear Redis session
   // ──────────────────────────────────────────────────────────────
   async logout(userId: string, refreshToken: string): Promise<void> {
-    const tokenHash = await argon2.hash(refreshToken);
+    const tokenHash = this.hashRefreshToken(refreshToken);
     await this.prisma.refreshToken.updateMany({
-      where: { userId, tokenHash },
+      where: { userId, tokenHash, revokedAt: null },
       data: { revokedAt: new Date() },
     });
     await this.redis.del(`session:${userId}`);
@@ -162,7 +168,7 @@ export class AuthService {
     ipAddress?: string,
   ): Promise<string> {
     const rawToken = nanoid(64); // Cryptographically random
-    const tokenHash = await argon2.hash(rawToken);
+    const tokenHash = this.hashRefreshToken(rawToken);
     const refreshExpiresIn = this.config.get<string>(
       'jwt.refreshExpiresIn',
       '7d',
@@ -174,6 +180,11 @@ export class AuthService {
     });
 
     return rawToken;
+  }
+
+  /** SHA-256 is sufficient here: refresh tokens are 64-char random secrets. */
+  private hashRefreshToken(token: string): string {
+    return createHash('sha256').update(token, 'utf8').digest('hex');
   }
 
   private async getUserRoles(userId: string): Promise<string[]> {

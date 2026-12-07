@@ -46,7 +46,6 @@ export function currentTenantStore(): TenantContextStore | undefined {
 const BYPASS_ALLOWLIST: RegExp[] = [
   /[\\/]auth[\\/]/i, // auth module: login / refresh / logout lookups
   /jwt-access\.strategy\.ts/i,
-  /jwt-refresh\.strategy\.ts/i,
   /local\.strategy\.ts/i,
   /bus-tracking\.gateway\.ts/i, // WS: no AsyncLocalStorage context
   /tenant[\\/]tenant-scope\.spec\.ts/i,
