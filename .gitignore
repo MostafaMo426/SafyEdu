@@ -13,3 +13,8 @@ Thumbs.db
 node_modules/
 dist/
 *.log
+
+# Graphify/Archify outputs
+graphify-out/
+archify-demo/
+archify-analysis/

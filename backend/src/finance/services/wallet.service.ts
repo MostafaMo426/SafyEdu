@@ -283,13 +283,29 @@ export class WalletService {
       return { status: 'already_completed', transactionId: transaction.id };
     }
 
+    // Only a pending top-up may be confirmed — never credit FAILED/REFUNDED rows.
+    if (transaction.paymentStatus !== PaymentStatus.PENDING) {
+      throw new BadRequestException(
+        `Transaction ${transaction.id} is ${transaction.paymentStatus} and cannot be confirmed`,
+      );
+    }
+
+    // The credited amount comes from the pending transaction, never the
+    // webhook body — a forged payload must not inflate the credit.
+    const expectedAmount = new Prisma.Decimal(transaction.amount);
+    if (Math.abs(amountEGP - Number(expectedAmount)) > 0.01) {
+      throw new BadRequestException(
+        `Webhook amount ${amountEGP} does not match pending amount ${expectedAmount}`,
+      );
+    }
+
     // Execute atomic wallet credit
     const updated = await this.prisma.$transaction(async (tx) => {
       const currentWallet = await tx.wallet.findUniqueOrThrow({
         where: { id: transaction.walletId },
       });
 
-      const newBalance = new Prisma.Decimal(currentWallet.balance).plus(amountEGP);
+      const newBalance = new Prisma.Decimal(currentWallet.balance).plus(expectedAmount);
 
       const updatedWallet = await tx.wallet.update({
         where: { id: currentWallet.id },
@@ -318,13 +334,13 @@ export class WalletService {
         .map((l) => l.parentProfile?.userId)
         .filter((id): id is string => Boolean(id)) ?? [];
 
-    const alertMessage = `Wallet for ${studentName} successfully credited with ${amountEGP} EGP. New balance: ${updated.wallet.balance} EGP.`;
+    const alertMessage = `Wallet for ${studentName} successfully credited with ${expectedAmount} EGP. New balance: ${updated.wallet.balance} EGP.`;
 
     const eventPayload = {
       event: 'wallet_topped_up',
       studentId: studentUser.studentProfile?.id ?? studentUser.id,
       studentName,
-      amount: amountEGP,
+      amount: Number(expectedAmount),
       newBalance: Number(updated.wallet.balance),
       timestamp: new Date().toISOString(),
       message: alertMessage,

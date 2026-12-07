@@ -15,6 +15,8 @@ async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter({ logger: true }),
+    // rawBody: required for HMAC verification of payment gateway webhooks
+    { rawBody: true },
   );
 
   // ── Fastify Multipart (file uploads) ─────────────────────────────
