@@ -311,6 +311,10 @@ export class WalletService {
         paymentMethod,
         paymentStatus: PaymentStatus.PENDING,
         gatewayRef: intent.gatewayRef,
+        providerOrderId: intent.providerOrderId,
+        providerTransactionId: intent.providerTransactionId,
+        amountCents: intent.amountCents,
+        providerStatus: 'PENDING',
         description: `Pending wallet top-up via ${paymentMethod} (${intent.gatewayRef})`,
       },
     });
@@ -430,6 +434,133 @@ export class WalletService {
       newBalance: Number(updated.wallet.balance),
       message: alertMessage,
     };
+  }
+
+  /**
+   * Processes a verified Paymob Transaction Processed Callback.
+   * HMAC verification happens in PaymobProvider.verifyCallback before
+   * this is called. Credits exactly once:
+   *  - success=false        → mark FAILED, never credit
+   *  - amount mismatch      → 400, never credit
+   *  - not PENDING          → reject (COMPLETED → idempotent no-op)
+   *  - providerTransactionId is @unique → replay is a no-op
+   */
+  async processPaymobCallback(payment: {
+    providerOrderId: string;
+    providerTransactionId: string;
+    amountCents: number;
+    success: boolean;
+    raw: any;
+  }) {
+    const transaction = await this.prisma.walletTransaction.findFirst({
+      where: {
+        OR: [
+          { providerOrderId: payment.providerOrderId },
+          { providerTransactionId: payment.providerTransactionId },
+          { gatewayRef: payment.providerOrderId },
+        ],
+      },
+      include: {
+        wallet: {
+          include: {
+            user: {
+              include: {
+                studentProfile: {
+                  include: {
+                    parentLinks: { include: { parentProfile: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!transaction) {
+      this.logger.warn(
+        `Paymob callback ignored: no transaction for order ${payment.providerOrderId}`,
+      );
+      throw new NotFoundException(
+        `No transaction found for provider order: ${payment.providerOrderId}`,
+      );
+    }
+
+    const amountEGP = payment.amountCents / 100;
+
+    // Idempotent replay: already credited by an earlier callback.
+    if (transaction.paymentStatus === PaymentStatus.COMPLETED) {
+      return { status: 'already_completed', transactionId: transaction.id };
+    }
+
+    // Failed payment: record provider status, never credit.
+    if (!payment.success) {
+      await this.prisma.walletTransaction.update({
+        where: { id: transaction.id },
+        data: {
+          paymentStatus: PaymentStatus.FAILED,
+          providerStatus: 'FAILED',
+          providerTransactionId: payment.providerTransactionId,
+          gatewayResponse: payment.raw as any,
+        },
+      });
+      return { status: 'payment_failed', transactionId: transaction.id };
+    }
+
+    if (transaction.paymentStatus !== PaymentStatus.PENDING) {
+      throw new BadRequestException(
+        `Transaction ${transaction.id} is ${transaction.paymentStatus} and cannot be confirmed`,
+      );
+    }
+
+    // Amount must match the stored pending amount — never trust the payload.
+    const expectedAmount = new Prisma.Decimal(transaction.amount);
+    if (Math.abs(amountEGP - Number(expectedAmount)) > 0.01) {
+      throw new BadRequestException(
+        `Callback amount ${amountEGP} EGP does not match pending amount ${expectedAmount} EGP`,
+      );
+    }
+
+    // Atomic credit + status flip. providerTransactionId @unique makes a
+    // concurrent replay lose with P2002 → treated as already processed.
+    try {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const currentWallet = await tx.wallet.findUniqueOrThrow({
+          where: { id: transaction.walletId },
+        });
+        const newBalance = new Prisma.Decimal(currentWallet.balance).plus(
+          expectedAmount,
+        );
+        const updatedWallet = await tx.wallet.update({
+          where: { id: transaction.walletId },
+          data: { balance: newBalance },
+        });
+        const updatedTx = await tx.walletTransaction.update({
+          where: { id: transaction.id },
+          data: {
+            paymentStatus: PaymentStatus.COMPLETED,
+            providerStatus: 'SUCCESS',
+            providerTransactionId: payment.providerTransactionId,
+            gatewayResponse: payment.raw as any,
+          },
+        });
+        return { wallet: updatedWallet, transaction: updatedTx };
+      });
+
+      this.logger.log(
+        `Paymob payment confirmed: order ${payment.providerOrderId} credited ${expectedAmount} EGP`,
+      );
+      return {
+        status: 'credited',
+        transactionId: updated.transaction.id,
+        newBalance: Number(updated.wallet.balance),
+      };
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        return { status: 'already_completed', transactionId: transaction.id };
+      }
+      throw error;
+    }
   }
 
   /**

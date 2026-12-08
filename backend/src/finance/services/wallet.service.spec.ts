@@ -261,6 +261,102 @@ function makeWebhookService(transaction: any) {
   return { service, prisma };
 }
 
+describe('WalletService.processPaymobCallback', () => {
+  const PAYMENT = {
+    providerOrderId: '4778239',
+    providerTransactionId: '2556706',
+    amountCents: 5000, // 50 EGP
+    success: true,
+    raw: {},
+  };
+
+  function makeCallbackService(transaction: any) {
+    const prisma: any = {
+      walletTransaction: {
+        findFirst: jest.fn().mockResolvedValue(transaction),
+        update: jest.fn().mockResolvedValue({ id: 'tx-1' }),
+      },
+      $transaction: jest.fn(),
+    };
+    const service = new WalletService(prisma, {} as any, {} as any);
+    return { service, prisma };
+  }
+
+  function pendingTx(overrides: any = {}) {
+    return {
+      id: 'tx-1',
+      walletId: WALLET_ID,
+      amount: 50,
+      paymentStatus: PaymentStatus.PENDING,
+      wallet: { id: WALLET_ID, balance: 100 },
+      ...overrides,
+    };
+  }
+
+  it('credits exactly once on a valid successful callback', async () => {
+    const { service, prisma } = makeCallbackService(pendingTx());
+    const txMock: any = {
+      wallet: {
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ id: WALLET_ID, balance: 100 }),
+        update: jest.fn().mockResolvedValue({ id: WALLET_ID, balance: 150 }),
+      },
+      walletTransaction: { update: jest.fn().mockResolvedValue({ id: 'tx-1' }) },
+    };
+    prisma.$transaction.mockImplementation(async (cb: any) => cb(txMock));
+
+    const result = await service.processPaymobCallback(PAYMENT);
+    expect(result.status).toBe('credited');
+    expect(result.newBalance).toBe(150);
+    expect(txMock.walletTransaction.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          paymentStatus: PaymentStatus.COMPLETED,
+          providerTransactionId: '2556706',
+        }),
+      }),
+    );
+  });
+
+  it('replay of the same callback does not credit twice', async () => {
+    const { service, prisma } = makeCallbackService(
+      pendingTx({ paymentStatus: PaymentStatus.COMPLETED }),
+    );
+    const result = await service.processPaymobCallback(PAYMENT);
+    expect(result.status).toBe('already_completed');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects a callback whose amount does not match the pending transaction', async () => {
+    const { service, prisma } = makeCallbackService(pendingTx());
+    await expect(
+      service.processPaymobCallback({ ...PAYMENT, amountCents: 999999 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('success=false marks the transaction FAILED and never credits', async () => {
+    const { service, prisma } = makeCallbackService(pendingTx());
+    const result = await service.processPaymobCallback({ ...PAYMENT, success: false });
+    expect(result.status).toBe('payment_failed');
+    expect(prisma.walletTransaction.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ paymentStatus: PaymentStatus.FAILED }),
+      }),
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects a callback for a non-PENDING transaction', async () => {
+    const { service, prisma } = makeCallbackService(
+      pendingTx({ paymentStatus: PaymentStatus.FAILED }),
+    );
+    await expect(service.processPaymobCallback(PAYMENT)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
 describe('WalletService.processWebhookConfirmation', () => {
   it('rejects when the webhook amount does not match the pending transaction', async () => {
     const { service, prisma } = makeWebhookService(makeWebhookTransaction());

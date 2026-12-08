@@ -895,6 +895,14 @@ model WalletTransaction {
   /// External gateway reference (Paymob order ID, Fawry ref, etc.)
   gatewayRef      String?
   gatewayResponse Json?
+  /// Payment provider order id (Paymob order.id)
+  providerOrderId       String?
+  /// Provider transaction id (Paymob obj.id) — unique, idempotency key
+  providerTransactionId String?         @unique
+  /// Amount in the smallest currency unit (piastres/cents) as sent to provider
+  amountCents           Int?
+  /// Last provider-reported status string
+  providerStatus        String?
   description     String?
   canteenTxId     String?         @db.Uuid
   relatedOrderId  String?         @db.Uuid

@@ -25,6 +25,28 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
   constructor(private readonly config: ConfigService) {}
 
+  /** Secrets that must never appear in logs or error output. */
+  private redact(text: string): string {
+    const secretKeys = [
+      'PAYMOB_API_KEY',
+      'PAYMOB_HMAC_SECRET',
+      'FAWRY_SECURITY_KEY',
+      'FAWRY_MERCHANT_CODE',
+      'JWT_ACCESS_SECRET',
+      'JWT_REFRESH_SECRET',
+      'REDIS_PASSWORD',
+      'MONGO_PASSWORD',
+    ];
+    let out = text;
+    for (const key of secretKeys) {
+      const value = this.config.get<string>(key);
+      if (value && value.length >= 4) {
+        out = out.split(value).join('***REDACTED***');
+      }
+    }
+    return out;
+  }
+
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const res = ctx.getResponse<FastifyReply>();
@@ -46,8 +68,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const err =
         exception instanceof Error ? exception : new Error(String(exception));
       this.logger.error(
-        `[${requestId}] ${req.method} ${req.url} → ${status}: ${err.message}`,
-        err.stack,
+        this.redact(
+          `[${requestId}] ${req.method} ${req.url} → ${status}: ${err.message}`,
+        ),
+        this.redact(err.stack ?? ''),
       );
 
       if (isProd) {
