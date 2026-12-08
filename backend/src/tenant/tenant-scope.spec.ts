@@ -166,6 +166,23 @@ describe('applyTenantScope', () => {
     expect(result.args.where).toEqual({});
   });
 
+  it('regression: tenant A user requesting a tenant B resource is scoped to A (404 upstream, never data)', () => {
+    // Simulates GET /wallet/:id where the id belongs to tenant B.
+    // The middleware must force tenantId=A into the where clause so the
+    // query matches nothing — the service then returns 404, never data.
+    const store = { tenantId: TENANT_A, bypass: false };
+    for (const action of ['findUnique', 'findFirst', 'findMany', 'update', 'delete']) {
+      const result = withCtx(store, () =>
+        applyTenantScope(({
+          model: 'Wallet',
+          action,
+          args: { where: { id: 'tenant-b-wallet-id', tenantId: TENANT_B } },
+        }) as any),
+      );
+      expect(result.args.where.tenantId).toBe(TENANT_A);
+    }
+  });
+
   it('isolates concurrent contexts — no cross-request leakage', async () => {
     const delays = [5, 1];
     const results = await Promise.all(

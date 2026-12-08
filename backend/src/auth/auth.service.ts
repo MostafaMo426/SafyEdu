@@ -141,9 +141,9 @@ export class AuthService {
         stored.rotatedAt !== null &&
         Date.now() - stored.rotatedAt.getTime() < ROTATION_GRACE_MS;
       if (rotatedRecently) {
-        const issued = await this.redis.get(`refresh_handoff:${tokenHash}`);
+        const issued = await this.getRotationHandoff(tokenHash);
         if (issued) {
-          return JSON.parse(issued) as TokenPair;
+          return issued;
         }
         throw new UnauthorizedException('Refresh token already rotated');
       }
@@ -169,9 +169,9 @@ export class AuthService {
     });
 
     if (count === 0) {
-      const issued = await this.redis.get(`refresh_handoff:${tokenHash}`);
+      const issued = await this.getRotationHandoff(tokenHash);
       if (issued) {
-        return JSON.parse(issued) as TokenPair;
+        return issued;
       }
       throw new UnauthorizedException('Refresh token already rotated');
     }
@@ -179,11 +179,19 @@ export class AuthService {
     const pair = await this.login(stored.user, deviceInfo, ipAddress);
 
     // Handoff for concurrent retries of this same token (60s window).
-    await this.redis.setex(
-      `refresh_handoff:${tokenHash}`,
-      ROTATION_GRACE_MS / 1000,
-      JSON.stringify(pair),
-    );
+    // Best-effort: if Redis is down the rotation still succeeded — the
+    // client simply cannot retry with the old token (correct behavior).
+    try {
+      await this.redis.setex(
+        `refresh_handoff:${tokenHash}`,
+        ROTATION_GRACE_MS / 1000,
+        JSON.stringify(pair),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to store rotation handoff: ${(error as Error).message}`,
+      );
+    }
 
     return pair;
   }
@@ -238,6 +246,25 @@ export class AuthService {
   /** SHA-256 is sufficient here: refresh tokens are 64-char random secrets. */
   private hashRefreshToken(token: string): string {
     return createHash('sha256').update(token, 'utf8').digest('hex');
+  }
+
+  /**
+   * Reads the rotation handoff pair. If Redis is unavailable the caller must
+   * fail WITHOUT treating this as token reuse — a cache outage is not an
+   * attack. Returns null on miss or error (error is logged).
+   */
+  private async getRotationHandoff(tokenHash: string): Promise<TokenPair | null> {
+    try {
+      const issued = await this.redis.get(`refresh_handoff:${tokenHash}`);
+      return issued ? (JSON.parse(issued) as TokenPair) : null;
+    } catch (error) {
+      this.logger.warn(
+        `Rotation handoff lookup failed (Redis unavailable?): ${(error as Error).message}`,
+      );
+      throw new ConflictException(
+        'Session store temporarily unavailable — please retry',
+      );
+    }
   }
 
   private async getUserRoles(userId: string): Promise<string[]> {

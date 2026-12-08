@@ -77,6 +77,17 @@ describe('RolesGuard (global RBAC)', () => {
     expect(guard.canActivate(ctx)).toBe(true);
   });
 
+  it('regression: TEACHER is denied on the canteen POS route', () => {
+    // POST /canteen/purchase requires CANTEEN_OPERATOR or SCHOOL_ADMIN.
+    const guard = new RolesGuard(
+      makeReflector({
+        [ROLES_KEY]: [SystemRole.CANTEEN_OPERATOR, SystemRole.SCHOOL_ADMIN],
+      }),
+    );
+    const ctx = makeContext({ ...parentUser, roles: [SystemRole.TEACHER] });
+    expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+  });
+
   it('lets SUPERADMIN bypass role checks', () => {
     const guard = new RolesGuard(
       makeReflector({ [ROLES_KEY]: [SystemRole.SCHOOL_ADMIN] }),

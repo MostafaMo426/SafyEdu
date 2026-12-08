@@ -612,15 +612,26 @@ export class WalletService {
       .map((l) => `${l.quantity}x ${l.itemName}`)
       .join(', ');
 
-    let result: {
+    // Every loop path assigns result, returns early, or throws — the
+    // definite-assignment assertion is safe here.
+    let result!: {
       wallet: any;
       canteenTx: any;
       walletTx: any;
       newBalance: Prisma.Decimal;
     };
 
-    try {
-      result = await this.prisma.$transaction(
+    // Serializable conflicts (P2034) are transient — retry a few times with
+    // backoff before surfacing a 409 to the POS operator.
+    const MAX_SERIALIZATION_RETRIES = 3;
+    for (let attempt = 0; attempt <= MAX_SERIALIZATION_RETRIES; attempt++) {
+      if (attempt > 0) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, 50 * attempt + Math.floor(Math.random() * 50)),
+        );
+      }
+      try {
+        result = await this.prisma.$transaction(
         async (tx) => {
           const currentWallet = await tx.wallet.findUniqueOrThrow({
             where: { id: wallet.id },
@@ -628,8 +639,10 @@ export class WalletService {
 
           // Daily counter lives on the wallet row and resets inside this
           // same transaction when the date changed — never a separate request.
+          // Fixed UTC day boundary so the counter does not depend on the
+          // server's local timezone.
           const today = new Date();
-          today.setHours(0, 0, 0, 0);
+          today.setUTCHours(0, 0, 0, 0);
           const spentToday =
             currentWallet.dailySpentDate && currentWallet.dailySpentDate >= today
               ? new Prisma.Decimal(currentWallet.dailySpent)
@@ -739,24 +752,29 @@ export class WalletService {
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
-    } catch (error: any) {
-      // Concurrent writers on the same wallet row — safe to retry.
-      if (error?.code === 'P2034') {
-        throw new ConflictException(
-          'Concurrent purchase conflict — please retry',
-        );
-      }
-      // Lost an idempotency-key race: the winner's row already exists.
-      if (error?.code === 'P2002' && idempotencyKey) {
-        const existing = await this.findCanteenPurchaseByKey(
-          student.tenantId,
-          idempotencyKey,
-        );
-        if (existing) {
-          return existing;
+      } catch (error: any) {
+        // Concurrent writers on the same wallet row — retry with backoff;
+        // only surface 409 once retries are exhausted.
+        if (error?.code === 'P2034') {
+          if (attempt === MAX_SERIALIZATION_RETRIES) {
+            throw new ConflictException(
+              'Concurrent purchase conflict — please retry',
+            );
+          }
+          continue;
         }
+        // Lost an idempotency-key race: the winner's row already exists.
+        if (error?.code === 'P2002' && idempotencyKey) {
+          const existing = await this.findCanteenPurchaseByKey(
+            student.tenantId,
+            idempotencyKey,
+          );
+          if (existing) {
+            return existing;
+          }
+        }
+        throw error;
       }
-      throw error;
     }
 
     // ── 6. Real-Time Alert to Parent via Redis Pub/Sub ──────────────
