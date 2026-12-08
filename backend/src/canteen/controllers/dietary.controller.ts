@@ -8,7 +8,6 @@ import {
   HttpStatus,
   Request,
   Version,
-  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -75,7 +74,7 @@ export class DietaryController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Retrieve student dietary restrictions' })
   @ApiResponse({ status: 200, description: 'Returns active restrictions' })
-  async getRestrictions(@Param('studentId', ParseUUIDPipe) studentId: string, @Request() req: any) {
+  async getRestrictions(@Param('studentId') studentId: string, @Request() req: any) {
     const wallet = await this.walletService.getWallet(studentId, {
       sub: req.user?.sub,
       roles: req.user?.roles ?? [],

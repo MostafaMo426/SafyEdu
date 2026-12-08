@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { currentTenantStore } from '../../tenant/tenant-context';
 import { RedisService } from '../../common/redis/redis.service';
 import { PaymentGatewayService, PaymentIntentResult } from './payment-gateway.service';
 import {
@@ -134,7 +135,14 @@ export class WalletService {
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         identifier,
       );
+    // Always scope to the caller's tenant: a studentCode can never resolve
+    // a student belonging to another school. (studentCode is globally
+    // @unique in the schema — stronger than per-tenant — but the tenant
+    // predicate is still applied explicitly as defense in depth.)
+    const store = currentTenantStore();
+    const tenantId = store && !store.bypass ? store.tenantId : undefined;
     return {
+      ...(tenantId ? { tenantId } : {}),
       OR: [
         ...(isUuid ? [{ id: identifier }, { userId: identifier }] : []),
         { studentCode: identifier },
@@ -180,29 +188,42 @@ export class WalletService {
   }
 
   /**
-   * Retrieves a student's wallet by User UUID or StudentProfile UUID.
+   * Retrieves a student's wallet. Accepts a wallet/user/studentProfile
+   * UUID or a studentCode — the same identifier policy as top-up.
    */
   async getWallet(
     studentOrUserId: string,
     requestingUser: { sub?: string; roles?: string[] },
   ) {
-    let wallet = await this.prisma.wallet.findFirst({
-      where: {
-        OR: [{ userId: studentOrUserId }, { id: studentOrUserId }],
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        studentOrUserId,
+      );
+    const walletInclude = {
+      transactions: {
+        orderBy: { createdAt: 'desc' as const },
+        take: 10,
       },
-      include: {
-        transactions: {
-          orderBy: { createdAt: 'desc' },
-          take: 10,
+    };
+
+    // UUID path: wallet/user id lookup first (cheapest).
+    let wallet: any = null;
+    if (isUuid) {
+      wallet = await this.prisma.wallet.findFirst({
+        where: {
+          OR: [{ userId: studentOrUserId }, { id: studentOrUserId }],
         },
-      },
-    });
+        include: walletInclude,
+      });
+    }
 
     if (!wallet) {
-      // Check if ID is a StudentProfile ID
-      const profile = await this.prisma.studentProfile.findUnique({
-        where: { id: studentOrUserId },
-        include: { user: { include: { wallet: true } } },
+      // StudentProfile path: UUID id or studentCode, tenant-scoped.
+      const profile = await this.prisma.studentProfile.findFirst({
+        where: this.studentIdentifierWhere(studentOrUserId),
+        include: {
+          user: { include: { wallet: { include: walletInclude } } },
+        },
       });
       wallet = profile?.user?.wallet as any;
     }

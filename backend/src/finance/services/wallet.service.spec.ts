@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 import { WalletService } from './wallet.service';
 import { PaymentStatus, SystemRole } from '@prisma/client';
 
-const WALLET_ID = 'w-1';
+const WALLET_ID = '11111111-1111-1111-1111-111111111111';
 const STUDENT_USER_ID = 'u-student';
 const PARENT_USER_ID = 'u-parent';
 const OTHER_USER_ID = 'u-other';
@@ -35,7 +35,10 @@ function makeService(walletForAccessCheck: any) {
         .fn()
         .mockResolvedValue(walletForAccessCheck ?? makeWallet()),
     },
-    studentProfile: { findUnique: jest.fn().mockResolvedValue(null) },
+    studentProfile: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      findUnique: jest.fn().mockResolvedValue(null),
+    },
   };
   const service = new WalletService(prisma as any, {} as any, {} as any);
   return { service, prisma };
@@ -99,6 +102,35 @@ describe('WalletService.getWallet ownership checks', () => {
         roles: [SystemRole.PARENT],
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('resolves a studentCode to the student wallet (same tenant)', async () => {
+    const { service, prisma } = makeService(null);
+    prisma.wallet.findFirst.mockResolvedValue(null);
+    prisma.studentProfile.findFirst.mockResolvedValue({
+      user: { wallet: makeWallet() },
+    });
+    const wallet = await service.getWallet('STU-0001', {
+      sub: PARENT_USER_ID,
+      roles: [SystemRole.PARENT],
+    });
+    expect(wallet.id).toBe(WALLET_ID);
+    // Non-UUID input must not query UUID wallet columns.
+    expect(prisma.wallet.findFirst).not.toHaveBeenCalled();
+    const where = prisma.studentProfile.findFirst.mock.calls[0][0].where;
+    expect(where.OR).toEqual([{ studentCode: 'STU-0001' }]);
+  });
+
+  it('returns 404 for a studentCode that resolves to nothing (other tenant / garbage)', async () => {
+    const { service, prisma } = makeService(null);
+    prisma.wallet.findFirst.mockResolvedValue(null);
+    prisma.studentProfile.findFirst.mockResolvedValue(null);
+    await expect(
+      service.getWallet('STU-9999', { sub: PARENT_USER_ID, roles: [SystemRole.PARENT] }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.getWallet('!!!garbage!!!', { sub: PARENT_USER_ID, roles: [SystemRole.PARENT] }),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('throws NotFound when the wallet does not exist in tenant scope', async () => {
