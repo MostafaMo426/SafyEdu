@@ -164,23 +164,13 @@ export class PaymobProvider implements PaymentProvider {
   // ── Callback verification ─────────────────────────────────────────
 
   /**
-   * Paymob Transaction Processed Callback: POST body is
-   * `{ type, obj: <transaction> }` and the HMAC arrives as the `hmac`
-   * query parameter. Field order below is Paymob's documented order —
-   * do not reorder.
+   * Concatenates the callback transaction fields in Paymob's documented
+   * order (no separator). Exported for the doc-example regression test.
+   * Doc: https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/hmac/hmac-transaction-callback
    */
-  verifyCallback(rawBody: any, hmac?: string): VerifiedPayment {
-    const obj = rawBody?.obj ?? rawBody;
-    if (!obj || typeof obj !== 'object' || !hmac) {
-      throw new UnauthorizedException('Missing Paymob callback data or hmac');
-    }
-    if (!this.hmacSecret) {
-      this.logger.error('Paymob HMAC secret is not configured');
-      throw new UnauthorizedException('Webhook verification is not configured');
-    }
-
+  static concatHmacFields(obj: any): string {
     const str = (v: any) => (v === null || v === undefined ? '' : String(v));
-    const concatenated = [
+    return [
       obj.amount_cents,
       obj.created_at,
       obj.currency,
@@ -202,6 +192,25 @@ export class PaymobProvider implements PaymentProvider {
       obj.source_data?.type,
       obj.success,
     ].map(str).join('');
+  }
+
+  /**
+   * Paymob Transaction Processed Callback: POST body is
+   * `{ type, obj: <transaction> }` and the HMAC arrives as the `hmac`
+   * query parameter. Field order is Paymob's documented order — do not
+   * reorder.
+   */
+  verifyCallback(rawBody: any, hmac?: string): VerifiedPayment {
+    const obj = rawBody?.obj ?? rawBody;
+    if (!obj || typeof obj !== 'object' || !hmac) {
+      throw new UnauthorizedException('Missing Paymob callback data or hmac');
+    }
+    if (!this.hmacSecret) {
+      this.logger.error('Paymob HMAC secret is not configured');
+      throw new UnauthorizedException('Webhook verification is not configured');
+    }
+
+    const concatenated = PaymobProvider.concatHmacFields(obj);
 
     const expected = createHmac('sha512', this.hmacSecret)
       .update(concatenated)

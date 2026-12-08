@@ -452,11 +452,14 @@ export class WalletService {
     success: boolean;
     raw: any;
   }) {
+    // Bind strictly by provider ORDER id — never by amount or by
+    // providerTransactionId (that column holds the checkout payment
+    // token until the callback overwrites it with obj.id). Two pending
+    // top-ups of the same amount must never be interchangeable.
     const transaction = await this.prisma.walletTransaction.findFirst({
       where: {
         OR: [
           { providerOrderId: payment.providerOrderId },
-          { providerTransactionId: payment.providerTransactionId },
           { gatewayRef: payment.providerOrderId },
         ],
       },

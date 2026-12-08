@@ -346,6 +346,27 @@ describe('WalletService.processPaymobCallback', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('binds the callback to providerOrderId only — never amount or providerTransactionId', async () => {
+    const { service, prisma } = makeCallbackService(pendingTx());
+    prisma.$transaction.mockImplementation(async (cb: any) => cb({
+      wallet: {
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ id: WALLET_ID, balance: 100 }),
+        update: jest.fn().mockResolvedValue({ id: WALLET_ID, balance: 150 }),
+      },
+      walletTransaction: { update: jest.fn().mockResolvedValue({ id: 'tx-1' }) },
+    }));
+    await service.processPaymobCallback(PAYMENT);
+    const where = prisma.walletTransaction.findFirst.mock.calls[0][0].where;
+    // Two pending top-ups of the same amount must not be interchangeable:
+    // the lookup keys on the provider order id only.
+    expect(where.OR).toEqual([
+      { providerOrderId: '4778239' },
+      { gatewayRef: '4778239' },
+    ]);
+    expect(JSON.stringify(where)).not.toContain('providerTransactionId');
+    expect(JSON.stringify(where)).not.toContain('amount');
+  });
+
   it('rejects a callback for a non-PENDING transaction', async () => {
     const { service, prisma } = makeCallbackService(
       pendingTx({ paymentStatus: PaymentStatus.FAILED }),

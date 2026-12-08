@@ -3,84 +3,103 @@ import { PaymobProvider } from './paymob.provider';
 
 const HMAC_SECRET = 'test_hmac_secret_123';
 
-function makeProvider() {
+function makeProvider(secret: string | undefined = HMAC_SECRET) {
   const config: any = {
     get: (key: string) =>
-      ({ PAYMOB_HMAC_SECRET: HMAC_SECRET } as Record<string, string>)[key],
+      key === 'PAYMOB_HMAC_SECRET' ? secret : undefined,
   };
   return new PaymobProvider(config);
 }
 
-// Worked example from Paymob's docs:
-// https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/hmac/hmac-transaction-callback
-// Concatenated string (their documented order) is asserted verbatim, and
-// the expected digest is HMAC-SHA512 of that string under the test secret.
+// ── Paymob's own documented example ─────────────────────────────────
+// Source: https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/hmac/hmac-transaction-callback
+// The page publishes the full sample TRANSACTION callback payload, the
+// resulting concatenated string, and a sample HMAC (computed with a
+// masked secret "04DC1A94xxxxxxxxx11FC055ADCDB", so the digest itself
+// cannot be reproduced — but the concatenated string CAN, and that is
+// what proves field order and extraction).
+const DOC_CONCAT =
+  '1000002024-06-13T11:33:44.592345EGPfalsefalse1920364654097558' +
+  'truefalsefalsefalsetruefalse217503754302852false2346MasterCardcardtrue';
+
+// Values reconstructed from the doc's sample payload + concatenated
+// string (error_occured/owner/pending are not visible in the truncated
+// payload JSON but are pinned by the documented concatenation).
 const DOC_OBJ = {
-  amount_cents: 100,
-  created_at: '2020-03-25T18:39:44.719228',
+  amount_cents: 100000,
+  created_at: '2024-06-13T11:33:44.592345',
   currency: 'EGP',
   error_occured: false,
   has_parent_transaction: false,
-  id: 2556706,
-  integration_id: 6741,
+  id: 192036465,
+  integration_id: 4097558,
   is_3d_secure: true,
   is_auth: false,
   is_capture: false,
   is_refunded: false,
   is_standalone_payment: true,
   is_voided: false,
-  order: { id: 4778239 },
-  owner: 4705,
+  order: { id: 217503754 },
+  owner: 302852,
   pending: false,
   source_data: { pan: '2346', sub_type: 'MasterCard', type: 'card' },
   success: true,
 };
-const DOC_CONCAT =
-  '1002020-03-25T18:39:44.719228EGPfalsefalse25567066741' +
-  'truefalsefalsefalsetruefalse47782394705false2346MasterCardcardtrue';
-const DOC_HMAC =
-  'da7cf289a7e17d143dc14d9bf86a05376c4e1144607327c818f3b9ffad54fb46976f269de1dc018de2a6bce896cfd0cdf63423bc820e6ec5c4afecaa743baa29';
 
-describe('PaymobProvider.verifyCallback', () => {
-  it('accepts the documented example callback and extracts the payment', () => {
-    const provider = makeProvider();
-    const payment = provider.verifyCallback({ obj: DOC_OBJ }, DOC_HMAC);
-    expect(payment.provider).toBe('paymob');
-    expect(payment.providerOrderId).toBe('4778239');
-    expect(payment.providerTransactionId).toBe('2556706');
-    expect(payment.amountCents).toBe(100);
-    expect(payment.success).toBe(true);
+function hmacFor(obj: any, secret = HMAC_SECRET): string {
+  return require('crypto')
+    .createHmac('sha512', secret)
+    .update(PaymobProvider.concatHmacFields(obj))
+    .digest('hex');
+}
+
+describe('PaymobProvider HMAC (documented field order)', () => {
+  it('reproduces Paymob\'s documented concatenated string exactly', () => {
+    // This is the strongest verification available: the doc publishes the
+    // expected concatenation, so matching it proves field order, nesting
+    // (order.id, source_data.*) and stringification are correct.
+    expect(PaymobProvider.concatHmacFields(DOC_OBJ)).toBe(DOC_CONCAT);
   });
 
-  it('produces the documented concatenation order (regression for field order)', async () => {
-    const { createHmac } = await import('crypto');
-    // If field order ever drifts, this digest stops matching DOC_HMAC.
+  it('verifies a callback signed with the configured secret', () => {
     const provider = makeProvider();
-    expect(() =>
-      provider.verifyCallback({ obj: DOC_OBJ }, DOC_HMAC),
-    ).not.toThrow();
-    expect(DOC_CONCAT).toContain('25567066741'); // id then integration_id
-    expect(createHmac('sha512', HMAC_SECRET).update(DOC_CONCAT).digest('hex')).toBe(DOC_HMAC);
+    const payment = provider.verifyCallback(
+      { type: 'TRANSACTION', obj: DOC_OBJ },
+      hmacFor(DOC_OBJ),
+    );
+    expect(payment.providerOrderId).toBe('217503754');
+    expect(payment.providerTransactionId).toBe('192036465');
+    expect(payment.amountCents).toBe(100000);
+    expect(payment.success).toBe(true);
   });
 
   it('rejects a tampered hmac', () => {
     const provider = makeProvider();
-    const tampered = DOC_HMAC.slice(0, -2) + (DOC_HMAC.endsWith('aa') ? 'bb' : 'aa');
-    expect(() => provider.verifyCallback({ obj: DOC_OBJ }, tampered)).toThrow(
-      UnauthorizedException,
-    );
+    const good = hmacFor(DOC_OBJ);
+    const tampered = good.slice(0, -2) + (good.endsWith('aa') ? 'bb' : 'aa');
+    expect(() =>
+      provider.verifyCallback({ obj: DOC_OBJ }, tampered),
+    ).toThrow(UnauthorizedException);
   });
 
-  it('rejects a missing hmac and missing obj', () => {
+  it('rejects a callback signed with a different secret', () => {
     const provider = makeProvider();
-    expect(() => provider.verifyCallback({ obj: DOC_OBJ })).toThrow(UnauthorizedException);
-    expect(() => provider.verifyCallback({}, DOC_HMAC)).toThrow(UnauthorizedException);
+    expect(() =>
+      provider.verifyCallback({ obj: DOC_OBJ }, hmacFor(DOC_OBJ, 'wrong-secret')),
+    ).toThrow(UnauthorizedException);
   });
 
-  it('rejects when the HMAC secret is not configured', () => {
-    const provider = new PaymobProvider({ get: () => undefined } as any);
-    expect(() => provider.verifyCallback({ obj: DOC_OBJ }, DOC_HMAC)).toThrow(
+  it('rejects missing hmac / missing obj / unconfigured secret', () => {
+    const provider = makeProvider();
+    expect(() => provider.verifyCallback({ obj: DOC_OBJ })).toThrow(
       UnauthorizedException,
     );
+    expect(() => provider.verifyCallback({}, hmacFor(DOC_OBJ))).toThrow(
+      UnauthorizedException,
+    );
+    const noSecret = new PaymobProvider({ get: () => undefined } as any);
+    expect(() =>
+      noSecret.verifyCallback({ obj: DOC_OBJ }, hmacFor(DOC_OBJ)),
+    ).toThrow(UnauthorizedException);
   });
 });
