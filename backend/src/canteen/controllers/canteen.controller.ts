@@ -69,6 +69,7 @@ export class CanteenController {
       dto.studentNfcUid,
       dto.items,
       operatorId,
+      dto.idempotencyKey,
     );
   }
 

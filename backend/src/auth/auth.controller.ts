@@ -13,7 +13,6 @@ import {
   ApiTags,
   ApiOperation,
   ApiResponse,
-  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
@@ -74,13 +73,15 @@ export class AuthController {
    * DELETE /api/v1/auth/logout
    * Revokes the provided refresh token and clears the Redis session.
    */
+  // Logout needs only the refresh token — an expired access token must not
+  // trap the session. Possession of the token is the authorization.
+  @Public()
   @UseGuards(ThrottlerGuard)
   @Delete('logout')
   @Version('1')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Logout and revoke refresh token' })
-  @ApiBearerAuth('access-token')
-  async logout(@Body() dto: RefreshDto, @Request() req: any) {
-    await this.auth.logout(req.user.sub, dto.refreshToken);
+  async logout(@Body() dto: RefreshDto) {
+    await this.auth.logout(dto.refreshToken);
   }
 }

@@ -529,7 +529,6 @@ model RefreshToken {
   createdAt  DateTime  @default(now())
 
   @@index([userId])
-  @@index([tokenHash])
   @@map("refresh_tokens")
 }
 
@@ -865,6 +864,10 @@ model Wallet {
   blockedItemIds     String[]  @default([]) @db.Uuid
   /// Prohibited allergen tags or dietary keywords (e.g. ["Peanuts", "Soda", "Gluten"])
   blockedKeywords    String[]  @default([])
+  /// Running total of today's canteen spend; reset when dailySpentDate changes
+  dailySpent         Decimal   @default(0) @db.Decimal(12, 2)
+  /// Local date the dailySpent counter belongs to
+  dailySpentDate     DateTime?
   nfcCardUid         String?   @unique // Linked NFC card/wristband UID
   isActive           Boolean   @default(true)
   createdAt          DateTime  @default(now())
@@ -947,9 +950,12 @@ model CanteenTransaction {
   totalAmount      Decimal   @db.Decimal(10, 2)
   paidAt           DateTime  @default(now())
   operatorId       String?   @db.Uuid // Canteen operator user ID
+  /// Client-supplied key making POS purchases idempotent (double-submit safe)
+  idempotencyKey   String?
 
   lineItems CanteenTransactionLine[]
 
+  @@unique([tenantId, idempotencyKey])
   @@index([studentProfileId, paidAt])
   @@map("canteen_transactions")
 }

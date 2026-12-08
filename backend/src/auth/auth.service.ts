@@ -24,6 +24,8 @@ export interface JwtPayload {
   exp?: number;
 }
 
+const ROTATION_GRACE_MS = 60_000;
+
 export interface TokenPair {
   accessToken: string;
   refreshToken: string;
@@ -128,9 +130,23 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token invalid');
     }
 
-    // A revoked token being presented again means theft/replay — nuke all
-    // of this user's sessions.
+    // A token that was already rotated and is being presented again is most
+    // likely a concurrent retry of the same refresh (double-click, network
+    // retry, two tabs). Within a short grace window we return the pair the
+    // winning rotation already issued instead of nuking every session.
+    // Anything older — or a token revoked without rotation (logout,
+    // reuse-nuke) — is treated as replay and revokes all sessions.
     if (stored.revokedAt !== null) {
+      const rotatedRecently =
+        stored.rotatedAt !== null &&
+        Date.now() - stored.rotatedAt.getTime() < ROTATION_GRACE_MS;
+      if (rotatedRecently) {
+        const issued = await this.redis.get(`refresh_handoff:${tokenHash}`);
+        if (issued) {
+          return JSON.parse(issued) as TokenPair;
+        }
+        throw new UnauthorizedException('Refresh token already rotated');
+      }
       this.logger.warn(
         `Refresh token reuse detected for user ${stored.userId} (session ${stored.id}); revoking all sessions`,
       );
@@ -144,26 +160,56 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token expired');
     }
 
-    // Revoke old token (rotation)
+    // Atomic rotation: only one concurrent request may flip revokedAt.
+    // A count of 0 means another request won the race — same handoff path.
     const now = new Date();
-    await this.prisma.refreshToken.update({
-      where: { id: stored.id },
+    const { count } = await this.prisma.refreshToken.updateMany({
+      where: { id: stored.id, revokedAt: null, rotatedAt: null },
       data: { revokedAt: now, rotatedAt: now },
     });
 
-    return this.login(stored.user, deviceInfo, ipAddress);
+    if (count === 0) {
+      const issued = await this.redis.get(`refresh_handoff:${tokenHash}`);
+      if (issued) {
+        return JSON.parse(issued) as TokenPair;
+      }
+      throw new UnauthorizedException('Refresh token already rotated');
+    }
+
+    const pair = await this.login(stored.user, deviceInfo, ipAddress);
+
+    // Handoff for concurrent retries of this same token (60s window).
+    await this.redis.setex(
+      `refresh_handoff:${tokenHash}`,
+      ROTATION_GRACE_MS / 1000,
+      JSON.stringify(pair),
+    );
+
+    return pair;
   }
 
   // ──────────────────────────────────────────────────────────────
   //  Logout — revoke specific refresh token and clear Redis session
   // ──────────────────────────────────────────────────────────────
-  async logout(userId: string, refreshToken: string): Promise<void> {
+  /**
+   * Logout — revoke only the session whose refresh token was presented.
+   * Works with the refresh token alone (no live access token required), so
+   * an expired access token does not trap the session. Idempotent: unknown
+   * or already-revoked tokens are a no-op.
+   */
+  async logout(refreshToken: string): Promise<void> {
     const tokenHash = this.hashRefreshToken(refreshToken);
+    const stored = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash },
+    });
+    if (!stored || stored.revokedAt !== null) {
+      return;
+    }
     await this.prisma.refreshToken.updateMany({
-      where: { userId, tokenHash, revokedAt: null },
+      where: { id: stored.id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-    await this.redis.del(`session:${userId}`);
+    await this.redis.del(`session:${stored.userId}`);
   }
 
   // ──────────────────────────────────────────────────────────────

@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Logger,
 } from '@nestjs/common';
@@ -448,9 +449,41 @@ export class WalletService {
     studentNfcUid: string,
     items: CanteenCartItem[],
     operatorId?: string,
+    idempotencyKey?: string,
   ) {
     if (!items || items.length === 0) {
       throw new BadRequestException('Cannot process empty canteen cart');
+    }
+
+    // ── 0. Validate cart shape ──────────────────────────────────────
+    // Quantity must be an integer in [1, 100]; duplicates are merged so the
+    // catalog lookup and totals stay correct.
+    const MAX_LINE_QTY = 100;
+    const qtyByItem = new Map<string, number>();
+    for (const cartItem of items) {
+      if (
+        !Number.isInteger(cartItem.qty) ||
+        cartItem.qty < 1 ||
+        cartItem.qty > MAX_LINE_QTY
+      ) {
+        throw new BadRequestException(
+          `Invalid quantity ${cartItem.qty} for item ${cartItem.itemId}: must be an integer between 1 and ${MAX_LINE_QTY}`,
+        );
+      }
+      qtyByItem.set(
+        cartItem.itemId,
+        (qtyByItem.get(cartItem.itemId) ?? 0) + cartItem.qty,
+      );
+    }
+    const mergedItems: CanteenCartItem[] = [...qtyByItem.entries()].map(
+      ([itemId, qty]) => ({ itemId, qty }),
+    );
+    for (const merged of mergedItems) {
+      if (merged.qty > MAX_LINE_QTY) {
+        throw new BadRequestException(
+          `Invalid total quantity ${merged.qty} for item ${merged.itemId}: exceeds ${MAX_LINE_QTY}`,
+        );
+      }
     }
 
     // ── 1. Resolve Student & Wallet ─────────────────────────────────
@@ -483,10 +516,21 @@ export class WalletService {
       throw new BadRequestException('Student canteen wallet is disabled or suspended');
     }
 
+    // ── 1b. Idempotency: a repeated key returns the original purchase ──
+    if (idempotencyKey) {
+      const existing = await this.findCanteenPurchaseByKey(
+        student.tenantId,
+        idempotencyKey,
+      );
+      if (existing) {
+        return existing;
+      }
+    }
+
     // ── 2. Fetch Catalog Items & Verify Dietary Restrictions ─────────
-    const itemIds = items.map((i) => i.itemId);
+    const itemIds = mergedItems.map((i) => i.itemId);
     const catalogItems = await this.prisma.canteenItem.findMany({
-      where: { id: { in: itemIds } },
+      where: { id: { in: itemIds }, tenantId: student.tenantId },
       include: { category: true },
     });
 
@@ -496,7 +540,7 @@ export class WalletService {
 
     const itemMap = new Map(catalogItems.map((item) => [item.id, item]));
 
-    for (const cartItem of items) {
+    for (const cartItem of mergedItems) {
       const catalogItem = itemMap.get(cartItem.itemId)!;
 
       if (!catalogItem.isAvailable) {
@@ -544,7 +588,7 @@ export class WalletService {
       itemName: string;
     }> = [];
 
-    for (const cartItem of items) {
+    for (const cartItem of mergedItems) {
       const catalogItem = itemMap.get(cartItem.itemId)!;
       const lineTotal = new Prisma.Decimal(catalogItem.price).mul(cartItem.qty);
       totalCost = totalCost.plus(lineTotal);
@@ -557,107 +601,168 @@ export class WalletService {
       });
     }
 
-    // ── 4. Check Daily Spending Cap (dailyLimit) ───────────────────
-    const dailyLimit = new Prisma.Decimal(wallet.dailyLimit);
-    if (dailyLimit.gt(0)) {
-      const now = new Date();
-      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-      const todaySpending = await this.prisma.walletTransaction.aggregate({
-        where: {
-          walletId: wallet.id,
-          type: TransactionType.CANTEEN_DEBIT,
-          createdAt: { gte: todayStart },
-          paymentStatus: PaymentStatus.COMPLETED,
-        },
-        _sum: { amount: true },
-      });
-
-      const currentSpentToday = todaySpending._sum.amount ?? new Prisma.Decimal(0);
-      const projectedSpent = currentSpentToday.plus(totalCost);
-
-      if (projectedSpent.gt(dailyLimit)) {
-        throw new BadRequestException(
-          `Purchase of ${totalCost} EGP exceeds daily spending limit of ${dailyLimit} EGP. Total spent today: ${currentSpentToday} EGP.`,
-        );
-      }
+    // Prices always come from the database rows — never the request.
+    if (totalCost.lte(0)) {
+      throw new BadRequestException('Purchase total must be greater than zero');
     }
 
-    // ── 5. Atomic Double-Entry Execution ($transaction) ────────────
-    const result = await this.prisma.$transaction(async (tx) => {
-      // Re-fetch wallet inside transaction with row lock
-      const currentWallet = await tx.wallet.findUniqueOrThrow({
-        where: { id: wallet.id },
-      });
+    // ── 4+5. Serializable transaction: checks, conditional atomic debit,
+    //         daily counter, and ledger writes commit or roll back together ──
+    const itemSummary = lineComputations
+      .map((l) => `${l.quantity}x ${l.itemName}`)
+      .join(', ');
 
-      const currentBalance = new Prisma.Decimal(currentWallet.balance);
-      if (currentBalance.lt(totalCost)) {
-        throw new BadRequestException(
-          `Insufficient wallet balance. Required: ${totalCost} EGP, Available: ${currentBalance} EGP`,
+    let result: {
+      wallet: any;
+      canteenTx: any;
+      walletTx: any;
+      newBalance: Prisma.Decimal;
+    };
+
+    try {
+      result = await this.prisma.$transaction(
+        async (tx) => {
+          const currentWallet = await tx.wallet.findUniqueOrThrow({
+            where: { id: wallet.id },
+          });
+
+          // Daily counter lives on the wallet row and resets inside this
+          // same transaction when the date changed — never a separate request.
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const spentToday =
+            currentWallet.dailySpentDate && currentWallet.dailySpentDate >= today
+              ? new Prisma.Decimal(currentWallet.dailySpent)
+              : new Prisma.Decimal(0);
+
+          const currentBalance = new Prisma.Decimal(currentWallet.balance);
+          const dailyLimit = new Prisma.Decimal(currentWallet.dailyLimit);
+
+          if (currentBalance.lt(totalCost)) {
+            throw new ConflictException(
+              `Insufficient wallet balance. Required: ${totalCost} EGP, Available: ${currentBalance} EGP`,
+            );
+          }
+          if (
+            dailyLimit.gt(0) &&
+            spentToday.plus(totalCost).gt(dailyLimit)
+          ) {
+            throw new ConflictException(
+              `Purchase of ${totalCost} EGP exceeds daily spending limit of ${dailyLimit} EGP. Spent today: ${spentToday} EGP.`,
+            );
+          }
+
+          // Conditional atomic debit: the balance guard is in the WHERE
+          // clause, so concurrent purchases cannot both pass the check.
+          const { count } = await tx.wallet.updateMany({
+            where: { id: currentWallet.id, balance: { gte: totalCost } },
+            data: { balance: { decrement: totalCost } },
+          });
+
+          if (count === 0) {
+            // Lost a race — re-read once to report the real reason.
+            const fresh = await tx.wallet.findUniqueOrThrow({
+              where: { id: currentWallet.id },
+            });
+            const freshSpent =
+              fresh.dailySpentDate && fresh.dailySpentDate >= today
+                ? new Prisma.Decimal(fresh.dailySpent)
+                : new Prisma.Decimal(0);
+            const freshLimit = new Prisma.Decimal(fresh.dailyLimit);
+            if (new Prisma.Decimal(fresh.balance).lt(totalCost)) {
+              throw new ConflictException(
+                `Insufficient wallet balance. Required: ${totalCost} EGP, Available: ${fresh.balance} EGP`,
+              );
+            }
+            throw new ConflictException(
+              `Purchase of ${totalCost} EGP exceeds daily spending limit of ${freshLimit} EGP. Spent today: ${freshSpent} EGP.`,
+            );
+          }
+
+          // Daily counter: absolute set (resets when the date changed).
+          await tx.wallet.update({
+            where: { id: currentWallet.id },
+            data: {
+              dailySpent: spentToday.plus(totalCost),
+              dailySpentDate: today,
+            },
+          });
+
+          const newBalance = currentBalance.minus(totalCost);
+
+          // Insert CanteenTransaction
+          const canteenTx = await tx.canteenTransaction.create({
+            data: {
+              tenantId: student.tenantId,
+              studentProfileId: student.id,
+              totalAmount: totalCost,
+              operatorId:
+                operatorId &&
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                  operatorId,
+                )
+                  ? operatorId
+                  : undefined,
+              idempotencyKey: idempotencyKey || undefined,
+              lineItems: {
+                create: lineComputations.map((line) => ({
+                  itemId: line.itemId,
+                  quantity: line.quantity,
+                  unitPrice: line.unitPrice,
+                  lineTotal: line.lineTotal,
+                })),
+              },
+            },
+          });
+
+          // Insert Double-Entry WalletTransaction (Debit)
+          const walletTx = await tx.walletTransaction.create({
+            data: {
+              walletId: currentWallet.id,
+              type: TransactionType.CANTEEN_DEBIT,
+              amount: totalCost,
+              direction: -1, // Debit
+              balanceAfter: newBalance,
+              paymentMethod: PaymentMethod.NFC_WALLET,
+              paymentStatus: PaymentStatus.COMPLETED,
+              canteenTxId: canteenTx.id,
+              description: `Canteen POS purchase: ${itemSummary}`,
+            },
+          });
+
+          return {
+            wallet: currentWallet,
+            canteenTx,
+            walletTx,
+            newBalance,
+          };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error: any) {
+      // Concurrent writers on the same wallet row — safe to retry.
+      if (error?.code === 'P2034') {
+        throw new ConflictException(
+          'Concurrent purchase conflict — please retry',
         );
       }
-
-      const newBalance = currentBalance.minus(totalCost);
-
-      // Decrement wallet balance
-      const updatedWallet = await tx.wallet.update({
-        where: { id: currentWallet.id },
-        data: { balance: newBalance },
-      });
-
-      // Insert CanteenTransaction
-      const canteenTx = await tx.canteenTransaction.create({
-        data: {
-          tenantId: student.tenantId,
-          studentProfileId: student.id,
-          totalAmount: totalCost,
-          operatorId:
-            operatorId &&
-            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-              operatorId,
-            )
-              ? operatorId
-              : undefined,
-          lineItems: {
-            create: lineComputations.map((line) => ({
-              itemId: line.itemId,
-              quantity: line.quantity,
-              unitPrice: line.unitPrice,
-              lineTotal: line.lineTotal,
-            })),
-          },
-        },
-      });
-
-      // Insert Double-Entry WalletTransaction (Debit)
-      const itemSummary = lineComputations.map((l) => `${l.quantity}x ${l.itemName}`).join(', ');
-      const walletTx = await tx.walletTransaction.create({
-        data: {
-          walletId: currentWallet.id,
-          type: TransactionType.CANTEEN_DEBIT,
-          amount: totalCost,
-          direction: -1, // Debit
-          balanceAfter: newBalance,
-          paymentMethod: PaymentMethod.NFC_WALLET,
-          paymentStatus: PaymentStatus.COMPLETED,
-          canteenTxId: canteenTx.id,
-          description: `Canteen POS purchase: ${itemSummary}`,
-        },
-      });
-
-      return {
-        wallet: updatedWallet,
-        canteenTx,
-        walletTx,
-        newBalance,
-        itemSummary,
-      };
-    });
+      // Lost an idempotency-key race: the winner's row already exists.
+      if (error?.code === 'P2002' && idempotencyKey) {
+        const existing = await this.findCanteenPurchaseByKey(
+          student.tenantId,
+          idempotencyKey,
+        );
+        if (existing) {
+          return existing;
+        }
+      }
+      throw error;
+    }
 
     // ── 6. Real-Time Alert to Parent via Redis Pub/Sub ──────────────
     const studentName =
       `${student.user.firstNameEn || student.user.firstNameAr} ${student.user.lastNameEn || student.user.lastNameAr}`.trim();
-    const alertMessage = `${studentName} just bought ${result.itemSummary} for ${totalCost} EGP at the Canteen. New Balance: ${result.newBalance} EGP.`;
+    const alertMessage = `${studentName} just bought ${itemSummary} for ${totalCost} EGP at the Canteen. New Balance: ${result.newBalance} EGP.`;
 
     const parentUserIds = student.parentLinks
       .map((l) => l.parentProfile?.userId)
@@ -689,6 +794,41 @@ export class WalletService {
       newBalance: Number(result.newBalance),
       items: lineComputations,
       message: alertMessage,
+    };
+  }
+
+  /**
+   * Returns the already-committed purchase for an idempotency key, or null.
+   * Used for the fast-path check and for P2002 race losers.
+   */
+  private async findCanteenPurchaseByKey(tenantId: string, idempotencyKey: string) {
+    const existing = await this.prisma.canteenTransaction.findFirst({
+      where: { tenantId, idempotencyKey },
+      include: {
+        lineItems: { include: { item: true } },
+      },
+    });
+    if (!existing) {
+      return null;
+    }
+    const walletTx = await this.prisma.walletTransaction.findFirst({
+      where: { canteenTxId: existing.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    return {
+      success: true,
+      duplicate: true,
+      transactionId: existing.id,
+      totalAmount: Number(existing.totalAmount),
+      newBalance: walletTx ? Number(walletTx.balanceAfter) : null,
+      items: existing.lineItems.map((line: any) => ({
+        itemId: line.itemId,
+        itemName: line.item?.nameEn ?? line.itemId,
+        quantity: line.quantity,
+        unitPrice: Number(line.unitPrice),
+        lineTotal: Number(line.lineTotal),
+      })),
+      message: 'Duplicate request — this purchase was already processed.',
     };
   }
 }
