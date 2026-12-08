@@ -11,6 +11,7 @@ import {
   Version,
   Logger,
   BadRequestException,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -161,7 +162,7 @@ export class DeliveryController {
   @ApiResponse({ status: 403, description: 'Not enrolled in this subject' })
   @ApiResponse({ status: 404, description: 'Video not found' })
   async getHlsKey(
-    @Param('videoId') videoId: string,
+    @Param('videoId', ParseUUIDPipe) videoId: string,
     @Request() req: any,
     @Res() res: any, // FastifyReply
   ) {
@@ -332,7 +333,7 @@ export class DeliveryController {
   @ApiResponse({ status: 403, description: 'Not enrolled in subject' })
   @ApiResponse({ status: 404, description: 'Document not found' })
   async downloadPdf(
-    @Param('docId') docId: string,
+    @Param('docId', ParseUUIDPipe) docId: string,
     @Request() req: any,
     @Res() res: any, // FastifyReply
   ) {

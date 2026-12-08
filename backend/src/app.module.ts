@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storage';
 import { generateThrottlerKey } from './common/throttler/throttler-keys';
@@ -77,6 +78,8 @@ import mongodbConfig from './config/mongodb.config';
     // decorators tighten auth endpoints; the guard also emits
     // Retry-After on 429 responses.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Global exception filter: generic 500s + request id in production.
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })
 export class AppModule {}

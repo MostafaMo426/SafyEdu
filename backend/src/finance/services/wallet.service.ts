@@ -124,6 +124,62 @@ export class WalletService {
   }
 
   /**
+   * WHERE clause for student lookups that accept either a UUID
+   * (id / userId) or a human studentCode. Prisma validates UUID columns
+   * strictly, so UUID fields are only included when the identifier is
+   * UUID-shaped — a code like 'STU-0001' must not cause a cast error.
+   */
+  private studentIdentifierWhere(identifier: string) {
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        identifier,
+      );
+    return {
+      OR: [
+        ...(isUuid ? [{ id: identifier }, { userId: identifier }] : []),
+        { studentCode: identifier },
+      ],
+    };
+  }
+
+  /** Milliseconds `timeZone` is ahead of UTC at `date` (wall clock as UTC minus instant). */
+  private tzOffsetMs(timeZone: string, date: Date): number {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour12: false,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(date);
+    const v = (t: string) => Number(parts.find((p) => p.type === t)!.value);
+    const wallAsUtc = Date.UTC(
+      v('year'),
+      v('month') - 1,
+      v('day'),
+      v('hour') % 24,
+      v('minute'),
+      v('second'),
+    );
+    return wallAsUtc - Math.floor(date.getTime() / 1000) * 1000;
+  }
+
+  /** Start of the current day in Africa/Cairo, returned as a UTC instant. */
+  private cairoDayStart(now = new Date()): Date {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Cairo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(now);
+    const v = (t: string) => Number(parts.find((p) => p.type === t)!.value);
+    const guess = Date.UTC(v('year'), v('month') - 1, v('day'));
+    return new Date(guess - this.tzOffsetMs('Africa/Cairo', new Date(guess)));
+  }
+
+  /**
    * Retrieves a student's wallet by User UUID or StudentProfile UUID.
    */
   async getWallet(
@@ -177,9 +233,7 @@ export class WalletService {
   ): Promise<PaymentIntentResult> {
     // 1. Locate student and wallet
     const student = await this.prisma.studentProfile.findFirst({
-      where: {
-        OR: [{ id: studentId }, { userId: studentId }, { studentCode: studentId }],
-      },
+      where: this.studentIdentifierWhere(studentId),
       include: {
         user: { include: { wallet: true } },
         parentLinks: { include: { parentProfile: true } },
@@ -372,9 +426,7 @@ export class WalletService {
     requestingUserRoles: string[],
   ) {
     const student = await this.prisma.studentProfile.findFirst({
-      where: {
-        OR: [{ id: studentId }, { userId: studentId }, { studentCode: studentId }],
-      },
+      where: this.studentIdentifierWhere(studentId),
       include: {
         user: { include: { wallet: true } },
         parentLinks: { include: { parentProfile: true } },
@@ -639,10 +691,9 @@ export class WalletService {
 
           // Daily counter lives on the wallet row and resets inside this
           // same transaction when the date changed — never a separate request.
-          // Fixed UTC day boundary so the counter does not depend on the
-          // server's local timezone.
-          const today = new Date();
-          today.setUTCHours(0, 0, 0, 0);
+          // Day boundary is Africa/Cairo so "today" matches the school's
+          // local day regardless of the server's timezone.
+          const today = this.cairoDayStart();
           const spentToday =
             currentWallet.dailySpentDate && currentWallet.dailySpentDate >= today
               ? new Prisma.Decimal(currentWallet.dailySpent)

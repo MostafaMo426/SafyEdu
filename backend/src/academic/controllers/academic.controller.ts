@@ -7,6 +7,7 @@ import {
   HttpCode,
   HttpStatus,
   Version,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -51,9 +52,9 @@ export class AcademicController {
   @ApiResponse({ status: 200, description: 'Calculated curriculum grade result' })
   @ApiResponse({ status: 404, description: 'Subject, Term, or Student not found' })
   async calculateTermGrade(
-    @Param('studentId') studentId: string,
-    @Param('subjectId') subjectId: string,
-    @Param('termId') termId: string,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
+    @Param('subjectId', ParseUUIDPipe) subjectId: string,
+    @Param('termId', ParseUUIDPipe) termId: string,
   ) {
     return this.gradeService.calculateTermGrade(studentId, subjectId, termId);
   }

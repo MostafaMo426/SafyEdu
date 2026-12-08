@@ -11,6 +11,7 @@ import {
   HttpStatus,
   Version,
   BadRequestException,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -107,7 +108,7 @@ export class SupportController {
   @ApiResponse({ status: 200, description: 'Ticket found' })
   @ApiResponse({ status: 403, description: 'Forbidden (not ticket owner or authorized staff)' })
   @ApiResponse({ status: 404, description: 'Ticket not found' })
-  async getTicketById(@Param('ticketId') ticketId: string, @Request() req: any) {
+  async getTicketById(@Param('ticketId', ParseUUIDPipe) ticketId: string, @Request() req: any) {
     const requestingUser = {
       id: req.user?.sub || req.user?.id,
       roles: req.user?.roles || [],
@@ -134,7 +135,7 @@ export class SupportController {
   })
   @ApiResponse({ status: 200, description: 'Ticket marked as RESOLVED' })
   async resolveTicket(
-    @Param('ticketId') ticketId: string,
+    @Param('ticketId', ParseUUIDPipe) ticketId: string,
     @Body() dto: ResolveTicketDto,
     @Request() req: any,
   ) {

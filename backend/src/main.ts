@@ -18,12 +18,13 @@ async function bootstrap() {
     AppModule,
     new FastifyAdapter({
       logger: true,
-      // Hardening: cap JSON bodies at 1 MB (file uploads go through
-      // @fastify/multipart with their own 500 MB limit), 60s to receive a
-      // full body, and trust X-Forwarded-* because the app always runs
+      // Hardening: 5 MB JSON body cap — large enough for future bulk/CSV
+      // imports without per-route plumbing (file uploads go through
+      // @fastify/multipart with their own 500 MB limit). trustProxy is a
+      // hop count from TRUST_PROXY_HOPS (default 1) because the app runs
       // behind a reverse proxy / load balancer.
-      bodyLimit: 1024 * 1024,
-      trustProxy: true,
+      bodyLimit: 5 * 1024 * 1024,
+      trustProxy: parseInt(process.env.TRUST_PROXY_HOPS || '1', 10),
     }),
     // rawBody: required for HMAC verification of payment gateway webhooks
     { rawBody: true },

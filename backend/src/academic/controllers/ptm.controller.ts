@@ -9,6 +9,7 @@ import {
   HttpStatus,
   Request,
   Version,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -70,7 +71,7 @@ export class PtmController {
   @ApiQuery({ name: 'teacherId', required: false, description: 'Filter by Teacher User ID' })
   @ApiResponse({ status: 200, description: 'Slots retrieved successfully' })
   async getCycleSlots(
-    @Param('cycleId') cycleId: string,
+    @Param('cycleId', ParseUUIDPipe) cycleId: string,
     @Query('teacherId') teacherId?: string,
   ) {
     return this.ptmService.getCycleSlots(cycleId, teacherId);

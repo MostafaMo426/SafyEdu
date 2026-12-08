@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Version,
   BadRequestException,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -42,7 +43,7 @@ export class MessageController {
   @ApiResponse({ status: 403, description: 'Forbidden (parent trying to reply to another parent’s ticket)' })
   @ApiResponse({ status: 404, description: 'Ticket not found' })
   async addReply(
-    @Param('ticketId') ticketId: string,
+    @Param('ticketId', ParseUUIDPipe) ticketId: string,
     @Body() dto: AddMessageDto,
     @Request() req: any,
   ) {

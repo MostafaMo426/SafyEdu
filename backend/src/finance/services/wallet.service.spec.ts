@@ -113,6 +113,90 @@ describe('WalletService.getWallet ownership checks', () => {
   });
 });
 
+describe('WalletService.initiateTopUp ownership + identifier handling', () => {
+  const TOPUP_STUDENT = {
+    id: 'sp-1',
+    userId: STUDENT_USER_ID,
+    tenantId: 't-1',
+    nfcCardUid: null,
+    studentCode: 'STU-0001',
+    user: {
+      wallet: { id: WALLET_ID, balance: 0 },
+      firstNameEn: 'Test',
+      lastNameEn: 'Student',
+    },
+    parentLinks: [{ parentProfile: { userId: PARENT_USER_ID } }],
+  };
+
+  function makeTopUpService(student: any) {
+    const prisma: any = {
+      studentProfile: { findFirst: jest.fn().mockResolvedValue(student) },
+    };
+    const service = new WalletService(prisma, {} as any, {} as any);
+    return { service, prisma };
+  }
+
+  it('rejects a parent who is not linked to the student (403)', async () => {
+    const { service } = makeTopUpService(TOPUP_STUDENT);
+    await expect(
+      service.initiateTopUp(
+        'sp-1',
+        10,
+        'PAYMOB_CARD' as any,
+        OTHER_USER_ID,
+        [SystemRole.PARENT],
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('rejects an admin of another school as NotFound — tenant-scoped lookup returns null', async () => {
+    // The tenant middleware scopes studentProfile.findFirst to the caller's
+    // tenant, so a foreign school's admin gets null → 404, never data.
+    const { service } = makeTopUpService(null);
+    await expect(
+      service.initiateTopUp(
+        'sp-1',
+        10,
+        'PAYMOB_CARD' as any,
+        OTHER_USER_ID,
+        [SystemRole.SCHOOL_ADMIN],
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('accepts a non-UUID studentCode without a Prisma UUID cast error', async () => {
+    const { service, prisma } = makeTopUpService(null);
+    await expect(
+      service.initiateTopUp(
+        'STU-0001',
+        10,
+        'PAYMOB_CARD' as any,
+        PARENT_USER_ID,
+        [SystemRole.PARENT],
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    // UUID fields are excluded from the OR clause for non-UUID input.
+    const where = prisma.studentProfile.findFirst.mock.calls[0][0].where;
+    expect(where.OR).toEqual([{ studentCode: 'STU-0001' }]);
+  });
+
+  it('UUID identifiers still query id, userId and studentCode', async () => {
+    const { service, prisma } = makeTopUpService(null);
+    const uuid = '123e4567-e89b-42d3-a456-426614174000';
+    await expect(
+      service.initiateTopUp(
+        uuid,
+        10,
+        'PAYMOB_CARD' as any,
+        PARENT_USER_ID,
+        [SystemRole.PARENT],
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    const where = prisma.studentProfile.findFirst.mock.calls[0][0].where;
+    expect(where.OR).toHaveLength(3);
+  });
+});
+
 function makeWebhookTransaction(overrides: any = {}) {
   return {
     id: 'tx-1',

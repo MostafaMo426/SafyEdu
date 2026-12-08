@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Request,
   Version,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -66,7 +67,10 @@ export class PaymentController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get student wallet balance and ledger history' })
   @ApiResponse({ status: 200, description: 'Returns wallet details and recent transactions' })
-  async getWallet(@Param('studentId') studentId: string, @Request() req: any) {
+  async getWallet(
+    @Param('studentId', ParseUUIDPipe) studentId: string,
+    @Request() req: any,
+  ) {
     return this.walletService.getWallet(studentId, {
       sub: req.user?.sub,
       roles: req.user?.roles ?? [],
