@@ -14,7 +14,7 @@ import {
   ApiOperation,
   ApiResponse,
 } from '@nestjs/swagger';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { Public } from './decorators/public.decorator';
 import { LocalAuthGuard } from './guards/local-auth.guard';
@@ -32,7 +32,9 @@ export class AuthController {
    * Returns a short-lived access token and a long-lived refresh token.
    */
   @Public()
-  @UseGuards(ThrottlerGuard, LocalAuthGuard)
+  // 5 logins/min per IP+email (key generator mixes in body.email)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @UseGuards(LocalAuthGuard)
   @Post('login')
   @Version('1')
   @HttpCode(HttpStatus.OK)
@@ -53,7 +55,8 @@ export class AuthController {
    * Rotates the refresh token and issues a new token pair.
    */
   @Public()
-  @UseGuards(ThrottlerGuard)
+  // 20 refreshes/min per IP — rotation is cheap but must not be hammered
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('refresh')
   @Version('1')
   @HttpCode(HttpStatus.OK)
@@ -76,7 +79,6 @@ export class AuthController {
   // Logout needs only the refresh token — an expired access token must not
   // trap the session. Possession of the token is the authorization.
   @Public()
-  @UseGuards(ThrottlerGuard)
   @Delete('logout')
   @Version('1')
   @HttpCode(HttpStatus.OK)

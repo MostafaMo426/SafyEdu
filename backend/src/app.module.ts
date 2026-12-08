@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { ThrottlerModule } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storage';
+import { generateThrottlerKey } from './common/throttler/throttler-keys';
 import { MongooseModule } from '@nestjs/mongoose';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
@@ -25,12 +28,18 @@ import mongodbConfig from './config/mongodb.config';
       envFilePath: ['.env.local', '.env'],
     }),
 
-    // ── Rate Limiting (global) ─────────────────────────────────────
-    // 100 requests per 60 seconds per IP by default.
-    // Auth routes are tightened further in AuthModule.
-    ThrottlerModule.forRoot([
-      { name: 'global', ttl: 60_000, limit: 100 },
-    ]),
+    // ── Rate Limiting (global, Redis-backed) ──────────────────────
+    // 100 requests per 60 seconds per IP by default. Counters live in
+    // Redis so they are shared across app instances. Stricter per-route
+    // limits are set with @Throttle in the controllers.
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        throttlers: [{ name: 'default', ttl: 60_000, limit: 100 }],
+        storage: new RedisThrottlerStorage(config),
+        generateKey: generateThrottlerKey,
+      }),
+    }),
 
     // ── PostgreSQL (Prisma) ────────────────────────────────────────
     PrismaModule,
@@ -62,6 +71,12 @@ import mongodbConfig from './config/mongodb.config';
     AcademicModule,
     ContentModule,
     CommunicationModule,
+  ],
+  providers: [
+    // Apply the global rate limit to every route. Per-route @Throttle
+    // decorators tighten auth endpoints; the guard also emits
+    // Retry-After on 429 responses.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })
 export class AppModule {}
