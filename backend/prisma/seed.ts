@@ -234,20 +234,27 @@ async function main() {
   console.log('✔ Profiles + parent-student link');
 
   // ── 6. Student enrollment ──────────────────────────────────
-  await prisma.enrollment.upsert({
+  const existingEnrollment = await prisma.enrollment.findFirst({
     where: {
-      studentProfileId_academicYearId: {
-        studentProfileId: studentProfile.id,
-        academicYearId: academicYear.id,
-      },
-    },
-    update: { withdrawnAt: null },
-    create: {
       studentProfileId: studentProfile.id,
-      classroomId: classroom.id,
       academicYearId: academicYear.id,
+      withdrawnAt: null,
     },
   });
+  if (existingEnrollment) {
+    await prisma.enrollment.update({
+      where: { id: existingEnrollment.id },
+      data: { withdrawnAt: null },
+    });
+  } else {
+    await prisma.enrollment.create({
+      data: {
+        studentProfileId: studentProfile.id,
+        classroomId: classroom.id,
+        academicYearId: academicYear.id,
+      },
+    });
+  }
 
   // ── 7. Wallet with balance ─────────────────────────────────
   await prisma.wallet.upsert({

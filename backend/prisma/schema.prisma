@@ -712,9 +712,15 @@ model Enrollment {
   academicYearId   String         @db.Uuid
   academicYear     AcademicYear   @relation(fields: [academicYearId], references: [id])
   enrolledAt       DateTime       @default(now())
+  /// Set when the enrollment is closed (withdrawal or section transfer)
   withdrawnAt      DateTime?
+  /// Why the enrollment was closed (e.g. "Section transfer to B")
+  closeReason      String?
 
-  @@unique([studentProfileId, academicYearId])
+  // One ACTIVE enrollment per student per year is enforced in the
+  // service layer (serializable transaction) — history rows must be
+  // allowed, so there is deliberately no unique constraint here.
+  @@index([studentProfileId, academicYearId])
   @@index([classroomId])
   @@map("enrollments")
 }
