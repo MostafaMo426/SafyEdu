@@ -86,6 +86,13 @@ export class EnrollmentService {
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (e: any) {
+        // Partial unique index backstop: a second active enrollment for
+        // the same student+year violates enrollments_one_active_per_student_year.
+        if (e?.code === 'P2002') {
+          throw new ConflictException(
+            'Student already has an active enrollment for this academic year',
+          );
+        }
         if (e?.code === 'P2034' && attempt < 2) {
           await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
           continue;
@@ -154,6 +161,11 @@ export class EnrollmentService {
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (e: any) {
+        if (e?.code === 'P2002') {
+          throw new ConflictException(
+            'Student already has an active enrollment for this academic year',
+          );
+        }
         if (e?.code === 'P2034' && attempt < 2) {
           await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
           continue;

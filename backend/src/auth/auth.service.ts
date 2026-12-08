@@ -283,6 +283,11 @@ export class AuthService {
     await this.redis.del(`session:${userId}`);
   }
 
+  /** Public wrapper for admin-initiated revocation (e.g. user deactivation). */
+  async revokeAllUserSessions(userId: string): Promise<void> {
+    return this.revokeAllRefreshTokens(userId);
+  }
+
   private getAccessExpiresInSeconds(): number {
     const raw = this.config.get<string>('jwt.accessExpiresIn', '15m');
     return this.parseExpiry(raw).getTime() / 1000 - Date.now() / 1000;

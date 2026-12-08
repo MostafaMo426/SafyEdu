@@ -410,6 +410,7 @@ model Classroom {
   /// The homeroom / form teacher
   hometeacherId  String?      @db.Uuid
   hometeacher    User?        @relation("HometeacherClassrooms", fields: [hometeacherId], references: [id])
+  createdAt      DateTime     @default(now())
 
   enrollments    Enrollment[]
   timetableSlots TimetableSlot[]
@@ -946,6 +947,9 @@ model CanteenItem {
   price       Decimal         @db.Decimal(8, 2)
   imageUrl    String?
   isAvailable Boolean         @default(true)
+  /// Remaining units; NULL = stock not tracked. Decremented atomically
+  /// inside the purchase transaction — never a separate call.
+  stockCount  Int?
   allergens   String[]
   createdAt   DateTime        @default(now())
 

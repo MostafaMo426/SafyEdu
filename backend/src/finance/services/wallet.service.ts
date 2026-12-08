@@ -840,6 +840,26 @@ export class WalletService {
       try {
         result = await this.prisma.$transaction(
         async (tx) => {
+          // Stock decrement first: conditional atomic update per tracked
+          // item. count === 0 means insufficient stock — the whole
+          // transaction rolls back before any wallet mutation.
+          for (const line of lineComputations) {
+            const catalogItem = itemMap.get(line.itemId)!;
+            if (catalogItem.stockCount == null) continue;
+            const { count } = await tx.canteenItem.updateMany({
+              where: {
+                id: line.itemId,
+                stockCount: { gte: line.quantity },
+              },
+              data: { stockCount: { decrement: line.quantity } },
+            });
+            if (count === 0) {
+              throw new ConflictException(
+                `Item "${catalogItem.nameEn}" is out of stock`,
+              );
+            }
+          }
+
           const currentWallet = await tx.wallet.findUniqueOrThrow({
             where: { id: wallet.id },
           });
@@ -958,6 +978,7 @@ export class WalletService {
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
+        break; // committed — do NOT run another attempt
       } catch (error: any) {
         // Concurrent writers on the same wallet row — retry with backoff;
         // only surface 409 once retries are exhausted.

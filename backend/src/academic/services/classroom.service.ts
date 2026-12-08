@@ -64,7 +64,7 @@ export class ClassroomService {
       this.prisma.classroom.findMany({
         where,
         include: CLASSROOM_INCLUDE,
-        orderBy: { id: 'asc' },
+        orderBy: { createdAt: 'desc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),

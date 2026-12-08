@@ -15,6 +15,7 @@ import { CanteenModule } from './canteen/canteen.module';
 import { AcademicModule } from './academic/academic.module';
 import { ContentModule } from './content/content.module';
 import { CommunicationModule } from './communication/communication.module';
+import { UsersModule } from './users/users.module';
 import appConfig from './config/app.config';
 import jwtConfig from './config/jwt.config';
 import redisConfig from './config/redis.config';
@@ -72,6 +73,7 @@ import mongodbConfig from './config/mongodb.config';
     AcademicModule,
     ContentModule,
     CommunicationModule,
+    UsersModule,
   ],
   providers: [
     // Apply the global rate limit to every route. Per-route @Throttle
